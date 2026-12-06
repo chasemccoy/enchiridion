@@ -113,7 +113,7 @@ Commands:
   records tree <id...>                 Family tree (parent/siblings/children)
   records children <id>                Direct children of a record
   records parent <id>                  Direct parent of a record
-  records similar <id...> [--limit=N]  Records similar by embedding
+  records similar <id...> [--limit=N]  Records similar by shared concepts, then embedding
 
   search <query>                       Hybrid (text + semantic, RRF merge)
   search text <query>                  Trigram substring search

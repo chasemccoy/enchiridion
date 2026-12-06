@@ -81,6 +81,7 @@
 import RecordCard from '@app/components/RecordCard.vue';
 import type { ListRecordsAPIResponse } from '@db/queries/records';
 import { useIntersectionObserver } from '@vueuse/core';
+import type { Highlight } from '@app/utils/highlights';
 import {
   computed,
   nextTick,
@@ -101,7 +102,9 @@ const {
   grouped = true,
 } = defineProps<{
   isEmpty?: boolean;
-  recordCardProps?: (record: ListRecordsAPIResponse[number]) => Record<string, string | boolean>;
+  recordCardProps?: (
+    record: ListRecordsAPIResponse[number],
+  ) => Record<string, string | boolean | Highlight[] | undefined>;
   /** Group records under month/year headers. When false, renders one flat list
    * with no headers — used when the caller's sort (e.g. Title A–Z) doesn't line
    * up with chronological month grouping. */

@@ -37,12 +37,16 @@
       </div>
     </template>
 
-    <button
+    <!-- Not a <button>: the writing can hold links. -->
+    <div
       v-else
-      type="button"
+      role="button"
+      tabindex="0"
       class="EditableContent__view"
       :aria-label="modelValue ? 'Edit content' : 'Add content'"
-      @click="startEditing"
+      @click="handleViewClick"
+      @keydown.enter.self="startEditing"
+      @keydown.space.self.prevent="startEditing"
     >
       <MarkdownRender
         v-if="modelValue"
@@ -54,7 +58,7 @@
       >
         {{ placeholder }}
       </span>
-    </button>
+    </div>
   </div>
 </template>
 
@@ -62,6 +66,7 @@
 import MarkdownEditor from '@app/components/MarkdownEditor.vue';
 import MarkdownRender from '@app/components/MarkdownRender.vue';
 import { ref } from 'vue';
+import { useRouter } from 'vue-router';
 
 const modelValue = defineModel<string | null | undefined>();
 
@@ -69,12 +74,28 @@ const { placeholder = 'Write something about this record' } = defineProps<{
   placeholder?: string;
 }>();
 
+const router = useRouter();
 const isEditing = ref(false);
 const draft = ref('');
 
 function startEditing() {
   draft.value = modelValue.value ?? '';
   isEditing.value = true;
+}
+
+// A click on a link follows it (in the app, for a link to one of its records);
+// a click anywhere else edits, unless it ends a text selection.
+function handleViewClick(event: MouseEvent) {
+  const link = (event.target as Element).closest('a');
+  if (!link) {
+    if (window.getSelection()?.isCollapsed !== false) startEditing();
+    return;
+  }
+  const isPlainClick = !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
+  if (isPlainClick && link.origin === window.location.origin) {
+    event.preventDefault();
+    router.push(link.pathname + link.search + link.hash);
+  }
 }
 
 function handleSave() {

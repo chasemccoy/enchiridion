@@ -250,6 +250,9 @@ export interface SimilarByEmbeddingResult {
   reasons: string[];
 }
 
+/** Why a record is similar, for display: "50% similar by content". */
+export const similarityReason = (score: number) => `${Math.round(score * 100)}% similar by content`;
+
 /**
  * Find records semantically similar to a given record using its stored
  * embedding. Returns an empty array when the source record has no embedding
@@ -299,11 +302,28 @@ export const findSimilarRecordsByEmbedding = async ({
       results.push({
         record,
         score: hit.score,
-        reasons: [`${Math.round(hit.score * 100)}% similar by content`],
+        reasons: [similarityReason(hit.score)],
       });
     }
   }
   return results;
+};
+
+/** Cosine similarity of each of `ids` to a record. Ids without an embedding are left out. */
+export const similarityToRecords = (recordId: number, ids: number[]): Map<number, number> => {
+  if (ids.length === 0) return new Map();
+  const table = sql.identifier(VEC_TABLE);
+  const rows = db.all(
+    sql`SELECT record_id AS recordId,
+               1 - vec_distance_cosine(
+                 embedding, (SELECT embedding FROM ${table} WHERE record_id = ${BigInt(recordId)})
+               ) AS score
+        FROM ${table}
+        WHERE record_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+  ) as { recordId: number; score: number | null }[];
+  return new Map(
+    rows.flatMap(({ recordId, score }) => (score === null ? [] : [[recordId, score]])),
+  );
 };
 
 /** Find records whose embedding is nearest to the query text. */

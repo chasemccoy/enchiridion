@@ -66,8 +66,34 @@
       readonly
     />
 
+    <div
+      v-if="highlights?.length"
+      class="RecordCard__highlights"
+      :class="{ 'RecordCard__highlights--all': showAllHighlights }"
+    >
+      <blockquote
+        v-for="highlight in showAllHighlights ? highlights : highlights.slice(0, 1)"
+        :key="highlight.id"
+        class="RecordCard__highlight"
+      >
+        <MarkdownRender
+          class="RecordCard__highlightText"
+          :source="highlight.text"
+        />
+      </blockquote>
+
+      <button
+        v-if="highlights.length > 1"
+        type="button"
+        class="RecordCard__moreHighlights"
+        :aria-expanded="showAllHighlights"
+        @click="showAllHighlights = !showAllHighlights"
+      >
+        {{ showAllHighlights ? 'Show less' : `+${highlights.length - 1} more` }}
+      </button>
+    </div>
     <MarkdownRender
-      v-if="preferContent && modelValue.content"
+      v-else-if="preferContent && modelValue.content"
       class="RecordCard__content"
       :source="modelValue.content"
     />
@@ -112,7 +138,7 @@
       </li>
 
       <li
-        v-if="childrenCount > 0"
+        v-if="childrenCount > 0 && !highlights?.length"
         class="RecordCard__childrenCount"
       >
         {{ pluralize(childrenCount, 'highlight', 'highlights') }}
@@ -139,7 +165,8 @@
 <script setup lang="ts">
 import AttachmentGallery from '@app/components/AttachmentGallery.vue';
 import type { ListRecordsAPIResponse } from '@db/queries/records';
-import { capitalize, computed } from 'vue';
+import type { Highlight } from '@app/utils/highlights';
+import { capitalize, computed, ref } from 'vue';
 import { formatDate, pluralize, slugify } from '@shared/lib/formatting';
 import { isPredicateType, type PredicateSlug } from '@shared/types';
 import useApiClient from '@app/composables/useApiClient';
@@ -151,7 +178,7 @@ import MarkdownRender from '@app/components/MarkdownRender.vue';
 
 const modelValue = defineModel<ListRecordsAPIResponse[number]>({ required: true });
 
-const { to, expanded, preferContent, showParent } = defineProps<{
+const { to, expanded, preferContent, showParent, highlights } = defineProps<{
   to?: string;
   /** Render summary/content without the 4-line clamp. */
   expanded?: boolean;
@@ -164,7 +191,11 @@ const { to, expanded, preferContent, showParent } = defineProps<{
    * carries that context with it.
    */
   showParent?: boolean;
+  /** Passages highlighted in this record, newest first, shown instead of its summary. */
+  highlights?: Highlight[];
 }>();
+
+const showAllHighlights = ref(false);
 
 const { backendBaseUrl } = useApiClient();
 
@@ -309,6 +340,44 @@ const tags = computed(() => {
 
 .RecordCard--expanded .RecordCard__summary {
   white-space: pre-wrap;
+}
+
+.RecordCard__highlights {
+  display: grid;
+  gap: 8px;
+}
+
+.RecordCard__highlight {
+  padding-left: 10px;
+  border-left: 2px solid var(--ui-border);
+  color: var(--ui-text-muted);
+  min-width: 0;
+}
+
+.RecordCard__highlightText {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+/* Every highlight at once: shorter, so one card doesn't take over the column. */
+.RecordCard__highlights--all .RecordCard__highlightText {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.RecordCard__moreHighlights {
+  justify-self: start;
+  margin: -2px 0 0 12px;
+  font-size: 0.8rem;
+  color: var(--ui-primary);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 .RecordCard__section {

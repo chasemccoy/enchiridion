@@ -62,6 +62,11 @@
           label="Media"
           size="xs"
         />
+        <UCheckbox
+          v-model="highlightsOnly"
+          label="Highlights"
+          size="xs"
+        />
       </div>
 
       <div class="IndexView__sort">
@@ -129,6 +134,7 @@ import useQueryState from '@app/composables/useQueryState';
 import useRecords from '@app/composables/useRecords';
 import useHybridSearch from '@app/composables/useHybridSearch';
 import { getIconForRecordType, hasMedia, isRecordType, stripScore } from '@app/utils';
+import { hasHighlights, highlightsByParent } from '@app/utils/highlights';
 import type { ListRecordsAPIResponse } from '@db/queries/records';
 import type { RecordType } from '@shared/types';
 import { capitalize, computed, ref, watch } from 'vue';
@@ -222,6 +228,10 @@ const hasMediaOnly = computed({
   get: () => route.query.media === '1',
   set: (value: boolean) => updateQuery({ media: value ? '1' : undefined }),
 });
+const highlightsOnly = computed({
+  get: () => route.query.highlights === '1',
+  set: (value: boolean) => updateQuery({ highlights: value ? '1' : undefined }),
+});
 // Default sort: relevance while searching, newest while browsing. Storing the
 // default omits `sort` from the URL, so the param only appears on an explicit,
 // non-default choice — and a leftover `?sort=relevance` is ignored once the
@@ -295,6 +305,19 @@ const { data } = useRecords({
   ],
 });
 
+// Every highlight, for the cards of the records they came from.
+const {
+  data: highlightRecords,
+  isPending: highlightsPending,
+  failureCount: highlightsFailures,
+} = useRecords({ limit: 100000, filters: { hasParent: true } });
+const highlights = computed(() => highlightsByParent(highlightRecords.value ?? []));
+// Hold the first paint for them, so cards don't change height under the reader;
+// a failed request shows the cards without them.
+const awaitingHighlights = computed(
+  () => highlightsPending.value && highlightsFailures.value === 0,
+);
+
 // Hybrid search: reciprocal-rank-fusion of full-text + semantic, so exact tokens
 // (names, domains, slugs) and meaning both rank well. Only runs when there's a
 // query; otherwise the page shows the full record list above.
@@ -311,7 +334,7 @@ const baseRecords = computed<ListRecordsAPIResponse | undefined>(() => {
     if (!hybridData.value) return undefined;
     return hybridData.value.map((row) => stripScore(row));
   }
-  return data.value;
+  return awaitingHighlights.value ? undefined : data.value;
 });
 
 const totalCount = computed(() => baseRecords.value?.length ?? 0);
@@ -327,6 +350,7 @@ const filteredRecords = computed<ListRecordsAPIResponse | undefined>(() => {
     if (typeFilter.value && record.type !== typeFilter.value) return false;
     if (needsCuration.value && record.isCurated) return false;
     if (hasMediaOnly.value && !hasMedia(record)) return false;
+    if (highlightsOnly.value && !hasHighlights(record)) return false;
     return true;
   });
 
@@ -388,15 +412,15 @@ const detailQuerySuffix = computed(() => {
 function cardPropsFor(record: ListRecordsAPIResponse[number]) {
   // While searching, render results like the old dedicated search page: full
   // (un-clamped) content, content preferred over summary, and a parent chip on
-  // nested hits (highlights/quotes) so they carry their source context. Return a
-  // uniform shape (no optional keys) so it stays assignable to the card-props
-  // index signature; the flags default to falsy outside search anyway.
+  // nested hits (highlights/quotes) so they carry their source context. While
+  // browsing, a card shows its highlights instead of its summary.
   const searching = hasQuery.value;
   return {
     to: `/${record.slug}${detailQuerySuffix.value}`,
     expanded: searching,
     preferContent: searching,
     showParent: searching,
+    highlights: searching ? undefined : highlights.value.get(record.id),
   };
 }
 
