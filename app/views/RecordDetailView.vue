@@ -176,7 +176,8 @@ function flushSave(options: { keepalive?: boolean } = {}) {
 function scheduleSave(data: RecordInsert, slug: string) {
   if (pending && pending.data.id !== data.id) flushSave();
   if (!pending) firstPendingAt = Date.now();
-  pending = { data: structuredClone(toRaw(data)), slug };
+  // A JSON copy: an edit can leave reactive proxies inside the record, which structuredClone refuses.
+  pending = { data: JSON.parse(JSON.stringify(data)), slug };
   clearTimeout(timer);
   const wait = Math.min(SAVE_DELAY, Math.max(0, firstPendingAt + SAVE_MAX_WAIT - Date.now()));
   timer = setTimeout(flushSave, wait);
