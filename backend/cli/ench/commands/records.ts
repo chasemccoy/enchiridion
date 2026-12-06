@@ -441,7 +441,7 @@ const SimilarOptionsSchema = z.looseObject({
 });
 
 /**
- * Find records similar (by shared concepts, then embedding) to the given record(s).
+ * Find records similar (by embedding and shared concepts) to the given record(s).
  * Usage: ench records similar <id...> [--limit=N]
  *
  * Also exposed as `ench search similar` for symmetry with rcr.
