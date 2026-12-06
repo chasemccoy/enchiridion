@@ -394,6 +394,14 @@ struct RememberedFiltersTests {
                                                            sort: .title))
     }
 
+    @Test func filtersSavedBeforeAFilterExistedAreKept() {
+        let preferences = Self.memory()
+        preferences.save(LibraryModel.filtersKey,
+                         Data(#"{"type":"concept","needsCuration":true,"hasMedia":false}"#.utf8))
+        #expect(LibraryModel(environment: environment(preferences)).filters
+            == LibraryModel.Filters(type: .concept, needsCuration: true))
+    }
+
     @Test func unreadableFiltersFallBackToDefaults() {
         let preferences = Self.memory()
         preferences.save(LibraryModel.filtersKey, Data("{\"type\":".utf8))

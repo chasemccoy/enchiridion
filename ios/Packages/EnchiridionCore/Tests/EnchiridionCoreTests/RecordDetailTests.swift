@@ -51,6 +51,30 @@ struct LinkGroupTests {
         #expect(bare.displayTitle == "x")
     }
 
+    @Test func aFormatLeadsWithRecordsAboutItThenInIt() {
+        func incoming(_ id: Int, _ predicate: EnchiridionKit.Predicate) -> LinksBundle.IncomingLink {
+            .init(link: Fixture.link(id, from: id, to: 5, predicate), source: .init(title: "R\(id)", slug: "r\(id)"))
+        }
+        let format = LinksBundle(id: 5, incomingLinks: [
+            incoming(20, .relatedTo), incoming(21, .hasFormat), incoming(22, .taggedWith), incoming(23, .hasFormat),
+        ])
+        func labels(_ bundle: LinksBundle, _ title: String?) -> [String] {
+            RecordDetailModel.linkGroups(bundle, conceptTitle: title).map(\.label)
+        }
+        #expect(labels(format, "Book") == ["About books (1)", "Books (2)", "Related to"])
+        #expect(labels(format, " ") == ["Related to", "Format of", "Tag of"])
+        #expect(labels(format, nil) == ["Related to", "Format of", "Tag of"])
+        #expect(labels(LinksBundle(id: 5, incomingLinks: [incoming(21, .hasFormat)]), "PDF") == ["PDFs (1)"])
+        #expect(labels(LinksBundle(id: 5, incomingLinks: [incoming(22, .taggedWith)]), "Book") == ["Tag of"],
+                "never used as a format")
+    }
+
+    @Test(arguments: [("Book", "books"), ("PDF", "PDFs"), (" Story ", "stories"), ("Software", "software"),
+                      ("Blog post", "blog posts")])
+    func conceptPlurals(_ title: String, _ plural: String) {
+        #expect(ConceptName.plural(title) == plural)
+    }
+
     @Test func noLinksNoGroups() {
         #expect(RecordDetailModel.linkGroups(LinksBundle(id: 5)).isEmpty)
     }

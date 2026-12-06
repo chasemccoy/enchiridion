@@ -38,23 +38,39 @@ public final class LibraryModel {
         public var needsCuration: Bool
         /// Only records with media attached (the web's "Media" checkbox: any media, not only images).
         public var hasMedia: Bool
+        /// Only records with highlights (the web's "Highlights" checkbox).
+        public var hasHighlights: Bool
         /// The order chosen; nil for the default (`Sort.default(searching:)`).
         public var sort: Sort?
 
-        public init(type: RecordType? = nil, needsCuration: Bool = false, hasMedia: Bool = false, sort: Sort? = nil) {
+        public init(type: RecordType? = nil, needsCuration: Bool = false, hasMedia: Bool = false,
+                    hasHighlights: Bool = false, sort: Sort? = nil) {
             self.type = type
             self.needsCuration = needsCuration
             self.hasMedia = hasMedia
+            self.hasHighlights = hasHighlights
             self.sort = sort
         }
 
+        /// Filters saved by an earlier build lack the newer keys: each missing one takes its default, so an update
+        /// doesn't reset the rest.
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(type: try container.decodeIfPresent(RecordType.self, forKey: .type),
+                      needsCuration: try container.decodeIfPresent(Bool.self, forKey: .needsCuration) ?? false,
+                      hasMedia: try container.decodeIfPresent(Bool.self, forKey: .hasMedia) ?? false,
+                      hasHighlights: try container.decodeIfPresent(Bool.self, forKey: .hasHighlights) ?? false,
+                      sort: try container.decodeIfPresent(Sort.self, forKey: .sort))
+        }
+
         /// Whether anything hides rows. The order isn't a filter: it never hides anything.
-        public var isActive: Bool { type != nil || needsCuration || hasMedia }
+        public var isActive: Bool { type != nil || needsCuration || hasMedia || hasHighlights }
 
         public func admits(_ record: ListRecord) -> Bool {
             if let type, record.type != type { return false }
             if needsCuration, record.isCurated { return false }
             if hasMedia, record.media.isEmpty { return false }
+            if hasHighlights, record.childCount == 0 { return false }
             return true
         }
 
@@ -101,6 +117,9 @@ public final class LibraryModel {
     /// The whole index, newest first, as `POST /records` returned it, with the changes made here since merged in
     /// (including those made while it loaded: `replay(_:onto:)`).
     public private(set) var records: [ListRecord] = []
+    /// The newest highlight in each record that has any, as plain text, by the record's id. Loaded with the index, so
+    /// rows don't change height under the reader.
+    public private(set) var highlights: [Int: String] = [:]
     /// The last search's results in relevance order, kept while a refined query loads (as the web keeps its previous
     /// results); nil when no search has answered since the field was last cleared.
     public private(set) var searchResults: [ListRecord]?
@@ -136,6 +155,8 @@ public final class LibraryModel {
     public var selectedID: Int?
 
     @ObservationIgnored private let client: EnchiridionClient
+    /// The highlights themselves (the index hides them): what `highlights` is made from.
+    @ObservationIgnored private var highlightRecords: [ListRecord] = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private(set) var searchTask: Task<Void, Never>?
     /// The text `searchTask` is debouncing or fetching.
@@ -246,6 +267,12 @@ public final class LibraryModel {
         }
         do {
             let fetched = try await client.list(.index)
+            // Their failure never fails the index: the rows show what highlights there are, or their summaries.
+            let children = fetched.contains { $0.childCount > 0 } ? try? await client.list(.highlights) : []
+            if let children {
+                highlightRecords = Self.replay(changesDuringLoad, onto: children, inserting: false)
+                rebuildHighlights()
+            }
             let rows = withPendingCurations(Self.replay(changesDuringLoad, onto: fetched))
             if rows != records { records = rows }
             if state != .loaded { state = .loaded }
@@ -357,6 +384,10 @@ public final class LibraryModel {
             apply(saved: record)
         case .updated(let record):
             noteChange(change)
+            if let index = highlightRecords.firstIndex(where: { $0.id == record.id }) {
+                highlightRecords[index].merge(record)
+                rebuildHighlights()
+            }
             if merge(record) { rebuild() }
         case .deleted(let id):
             remove(id: id)
@@ -369,6 +400,10 @@ public final class LibraryModel {
     /// Drops the record from the rows (it was deleted). A selection on it moves to its successor, or clears.
     public func remove(id: Int) {
         noteChange(.deleted(id: id))
+        if let index = highlightRecords.firstIndex(where: { $0.id == id }) {
+            highlightRecords.remove(at: index)
+            rebuildHighlights()
+        }
         records.removeAll { $0.id == id }
         searchResults?.removeAll { $0.id == id }
         rebuild()
@@ -478,6 +513,17 @@ public final class LibraryModel {
         if successor != selectedID { selectedID = successor }
     }
 
+    private func rebuildHighlights() {
+        let next = Self.newestHighlights(highlightRecords)
+        if next != highlights { highlights = next }
+    }
+
+    /// The id of the record with `slug`, from the rows or else the server; nil when there is none, or it can't be asked.
+    public func recordID(slug: String) async -> Int? {
+        if let row = records.first(where: { $0.slug == slug }) { return row.id }
+        return (try? await client.record(slug: slug))?.id
+    }
+
     /// Keeps a confirmed change for the index load and the searches in flight, if any, to replay onto their answers.
     private func noteChange(_ change: RecordChange) {
         if fetchingIndex { changesDuringLoad.append(change) }
@@ -540,6 +586,25 @@ public final class LibraryModel {
                 }
             }
         }
+    }
+
+    /// Each parent's newest highlight as plain text (its content, else its summary, else its title; ones with none are
+    /// passed over): the latest `contentCreatedAt`, else `recordCreatedAt`, then the higher id.
+    public nonisolated static func newestHighlights(_ children: [ListRecord]) -> [Int: String] {
+        let newestFirst = children.sorted { a, b in
+            let (left, right) = (a.contentCreatedAt ?? a.recordCreatedAt, b.contentCreatedAt ?? b.recordCreatedAt)
+            return left == right ? a.id > b.id : left > right
+        }
+        var newest: [Int: String] = [:]
+        for child in newestFirst {
+            let parents = child.targets(ofType: .containment).map(\.id).filter { newest[$0] == nil }
+            guard !parents.isEmpty,
+                  let text = [child.content, child.summary, child.title].lazy
+                      .compactMap({ WidgetContent.excerpt($0, limit: 400) }).first
+            else { continue }
+            for id in parents { newest[id] = text }
+        }
+        return newest
     }
 
     /// A row's title for sorting; nil when it has none, so untitled rows go last.

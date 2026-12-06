@@ -72,6 +72,13 @@ private struct StackLibrary: View {
                     }
                 }
         }
+        .opensRecordLinks { id in
+            if path.isEmpty {
+                library.selectedID = id
+            } else if path.last?.id != id {
+                path.append(RecordRoute(id: id))
+            }
+        }
         .onChange(of: library.selectedID) { _, selected in
             guard let selected else {
                 path = []
@@ -117,10 +124,49 @@ private struct SplitLibrary: View {
             }
         }
         .navigationSplitViewStyle(.balanced)
+        .opensRecordLinks { id in
+            let shown = detailPath.last?.id ?? library.selectedID
+            if shown == nil {
+                library.selectedID = id
+            } else if shown != id {
+                detailPath.append(RecordRoute(id: id))
+            }
+        }
         .onChange(of: library.selectedID) {
             // A new selection starts the detail column afresh.
             detailPath = []
         }
+    }
+}
+
+/// Opens links to the web app's record pages (in a record's writing, say) as records here. A page that's no record's,
+/// and every other link, goes on to the `openURL` above.
+private struct RecordLinks: ViewModifier {
+    let open: (Int) -> Void
+    @Environment(LibraryModel.self) private var library
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.environment(\.openURL, OpenURLAction { url in
+            guard let slug = DeepLink.recordSlug(from: url) else {
+                openURL(url)
+                return .handled
+            }
+            Task {
+                if let id = await library.recordID(slug: slug) {
+                    open(id)
+                } else {
+                    openURL(DeepLink.absolute(url))
+                }
+            }
+            return .handled
+        })
+    }
+}
+
+extension View {
+    fileprivate func opensRecordLinks(_ open: @escaping (Int) -> Void) -> some View {
+        modifier(RecordLinks(open: open))
     }
 }
 
@@ -214,7 +260,7 @@ private struct RefreshFailureRow: View {
     }
 }
 
-/// Filter and sort, in one menu: the type, Needs curation and Has media, then the order (Relevance only while
+/// Filter and sort, in one menu: the type, Needs curation, Has media and Has highlights, then the order (Relevance only while
 /// searching). The button's glyph fills while anything hides records, and the count under the title says how many.
 private struct FilterMenu: View {
     @Environment(LibraryModel.self) private var library
@@ -237,6 +283,9 @@ private struct FilterMenu: View {
                 }
                 Toggle(isOn: $library.filters.hasMedia) {
                     Label("Has media", systemImage: Symbol.image)
+                }
+                Toggle(isOn: $library.filters.hasHighlights) {
+                    Label("Has highlights", systemImage: Symbol.highlights)
                 }
             }
             Picker(selection: sort) {
@@ -295,7 +344,8 @@ private struct LibraryRow: View {
         Button {
             library.selectedID = record.id
         } label: {
-            RecordRow(record, showsParent: library.isSearching)
+            RecordRow(record, showsParent: library.isSearching,
+                      highlight: library.isSearching ? nil : library.highlights[record.id])
                 .padding(Metrics.rowPadding)
                 .contentShape(Rectangle())
         }
@@ -447,7 +497,8 @@ private struct LibraryPlaceholder: View {
     }
 
     private func filteredOut(noun: String) -> some View {
-        let onlyCuration = library.filters.needsCuration && library.filters.type == nil
+        let filters = library.filters
+        let onlyCuration = filters.needsCuration && filters.type == nil && !filters.hasMedia && !filters.hasHighlights
         return EmptyMessage(title: onlyCuration ? "Nothing needs curating" : "No matching \(noun)",
                             message: onlyCuration ? "Everything here is curated." : "The filters hide everything here.",
                             action: ("Show all", { library.filters = LibraryModel.Filters() }))

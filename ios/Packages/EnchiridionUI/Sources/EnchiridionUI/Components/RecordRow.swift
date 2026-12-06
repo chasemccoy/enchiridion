@@ -4,19 +4,21 @@ import SwiftUI
 
 /// A record in the list as a plain iOS row: edge to edge, the list's hairlines between rows, and inside it the web
 /// card's slots, 6 pt apart, each only when there is something to show. Top to bottom: the record a search hit sits
-/// in (a book for a highlight), the title (semibold, two lines), the first image (150 pt, full width), the summary or
-/// else the content as plain text (three lines), a muted line of who or where, when, the type unless an artifact, the
+/// in (a book for a highlight), the title (semibold, two lines), the first image (150 pt, full width), the newest highlight
+/// as a quote, else the summary, else the content as plain text (three lines), a muted line of who or where, when, the type unless an artifact, the
 /// highlight count and `#tags`, and the note's bubble. An untitled record leads with its content.
 ///
 /// The row is presentation only: tapping, selection, swipe actions and context menus belong to the list.
 public struct RecordRow: View {
     let record: ListRecord
     let showsParent: Bool
+    let highlight: String?
     @Environment(\.serverURL) private var serverURL
 
-    public init(_ record: ListRecord, showsParent: Bool = false) {
+    public init(_ record: ListRecord, showsParent: Bool = false, highlight: String? = nil) {
         self.record = record
         self.showsParent = showsParent
+        self.highlight = highlight
     }
 
     public var body: some View {
@@ -45,7 +47,18 @@ public struct RecordRow: View {
             if let media = record.media.first(where: \.isImage), let url = media.resolvedURL(server: serverURL) {
                 RowImage(url: url, altText: media.altText)
             }
-            if let text = record.summary.nonBlank ?? (title == nil ? nil : excerpt) {
+            if let highlight {
+                Text(verbatim: Self.oneParagraph(highlight))
+                    .font(Typography.rowBody)
+                    .lineSpacing(Typography.bodyLineSpacing)
+                    .foregroundStyle(Palette.textMuted)
+                    .lineLimit(3)
+                    .padding(.leading, Metrics.quoteRule + Metrics.quoteGap)
+                    .overlay(alignment: .leading) {
+                        Palette.border.view
+                            .frame(width: Metrics.quoteRule)
+                    }
+            } else if let text = record.summary.nonBlank ?? (title == nil ? nil : excerpt) {
                 Text(verbatim: Self.oneParagraph(text))
                     .font(Typography.rowBody)
                     .lineSpacing(Typography.bodyLineSpacing)
@@ -154,6 +167,7 @@ extension Optional<String> {
             RecordRow(record)
         }
         RecordRow(PreviewSamples.listRecords[2], showsParent: true)
+        RecordRow(PreviewSamples.listRecords[0], highlight: "The newest passage highlighted in this record.")
     }
     .listStyle(.plain)
     .previewRoot()

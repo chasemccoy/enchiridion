@@ -47,19 +47,21 @@ public struct LinkGroup: Identifiable, Hashable, Sendable {
     /// The predicate's name as the vocabulary has it (lowercase): the group's key.
     public var name: String
     public var links: [LinkedRecord]
+    /// What the group shows instead of its name: "About books (4)" on the page of a concept used as a format.
+    public var heading: String?
 
-    public init(name: String, links: [LinkedRecord]) {
+    public init(name: String, links: [LinkedRecord], heading: String? = nil) {
         self.name = name
         self.links = links
+        self.heading = heading
     }
 
     public var id: String { name }
 
-    /// The label the group shows: `name` with its first letter capitalized ("Created by"), as the web's
+    /// The label the group shows: its heading, else `name` with its first letter capitalized ("Created by"), as the web's
     /// `capitalize(predicateName)` shows it.
     public var label: String {
-        guard let first = name.first else { return name }
-        return first.uppercased() + name.dropFirst()
+        heading ?? ConceptName.capitalized(name)
     }
 }
 
@@ -88,9 +90,9 @@ public final class RecordDetailModel {
     public private(set) var state: LoadState = .idle
     public private(set) var detail: RecordDetail?
     public private(set) var links: LinksBundle?
-    /// `links` grouped for "Linked records": `linkGroups(_:)`.
+    /// `links` grouped for "Linked records": `linkGroups(_:conceptTitle:)`.
     public private(set) var linkGroups: [LinkGroup] = []
-    /// Records near this one by embedding and not linked to it yet (`GET /record/:id/similar`), most similar first.
+    /// Records near this one by embedding and shared concepts, and not linked to it yet (`GET /record/:id/similar`), most similar first.
     /// Empty until they load, and when they can't: suggestions never fail the detail. Ones linked since (here, or
     /// before the links loaded) are left out as they're read.
     public var similar: [SimilarRecord] {
@@ -216,7 +218,7 @@ public final class RecordDetailModel {
             }
             self.detail = loadedDetail
             self.links = loadedLinks
-            linkGroups = Self.linkGroups(loadedLinks)
+            regroup()
             state = .loaded
         } catch {
             guard let error = EnchiridionError.classify(error) else {
@@ -336,7 +338,13 @@ public final class RecordDetailModel {
     private func reloadLinks() async {
         guard let loaded = try? await client.links(id: id) else { return }
         links = loaded
-        linkGroups = Self.linkGroups(loaded)
+        regroup()
+    }
+
+    /// Groups the links again: they, or the record's title or type, changed.
+    private func regroup() {
+        guard let links else { return }
+        linkGroups = Self.linkGroups(links, conceptTitle: record?.type == .concept ? record?.title : nil)
     }
 
     public func clearActionError() {
@@ -364,6 +372,7 @@ public final class RecordDetailModel {
         case .updated(let record) where record.id == id:
             detail?.record = record
             changeGeneration += 1
+            regroup()
         case .deleted(let deleted) where deleted == id, .vanished(let deleted) where deleted == id:
             isDeleted = true
         default:
@@ -385,7 +394,10 @@ public final class RecordDetailModel {
     /// Every link, grouped by its predicate as read from this record (outgoing by the predicate's name, incoming by
     /// its inverse's), groups in order of first appearance with the outgoing links first, each in the server's order.
     /// Containment links are included, unlike the web's link list, which shows them elsewhere.
-    public nonisolated static func linkGroups(_ bundle: LinksBundle) -> [LinkGroup] {
+    ///
+    /// A concept used as a format (pass its title) leads with the records about it, then the records in that format:
+    /// "About books (4)", "Books (31)", in place of "Tag of" and "Format of".
+    public nonisolated static func linkGroups(_ bundle: LinksBundle, conceptTitle: String? = nil) -> [LinkGroup] {
         let outgoing = bundle.outgoingLinks.map { link in
             LinkedRecord(linkID: link.id, direction: .outgoing, predicate: link.predicate, recordID: link.targetId,
                          title: link.target.title, slug: link.target.slug, notes: link.notes)
@@ -402,6 +414,16 @@ public final class RecordDetailModel {
             if groups[name] == nil { order.append(name) }
             groups[name, default: []].append(linked)
         }
-        return order.map { LinkGroup(name: $0, links: groups[$0] ?? []) }
+        let formatOf = Predicate.hasFormat.displayName(.incoming)
+        let tagOf = Predicate.taggedWith.displayName(.incoming)
+        var lead: [LinkGroup] = []
+        if let plural = conceptTitle.flatMap(ConceptName.plural), groups[formatOf] != nil {
+            for (name, heading) in [(tagOf, "About \(plural)"), (formatOf, ConceptName.capitalized(plural))] {
+                guard let links = groups[name] else { continue }
+                lead.append(LinkGroup(name: name, links: links, heading: "\(heading) (\(links.count))"))
+                order.removeAll { $0 == name }
+            }
+        }
+        return lead + order.map { LinkGroup(name: $0, links: groups[$0] ?? []) }
     }
 }

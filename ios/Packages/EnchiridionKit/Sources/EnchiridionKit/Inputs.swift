@@ -135,14 +135,17 @@ public struct ListQuery: Encodable, Hashable, Sendable {
         public var isCurated: Bool?
         /// Drops untitled records that have a containment parent (Readwise highlights), as the web's index does.
         public var hideUntitledChildren: Bool?
+        /// True keeps only records with a containment parent (highlights); false, only those without.
+        public var hasParent: Bool?
         /// `LIKE %text%` over title, slug, content, summary and notes.
         public var text: String?
 
         public init(type: RecordType? = nil, isCurated: Bool? = nil, hideUntitledChildren: Bool? = nil,
-                    text: String? = nil) {
+                    hasParent: Bool? = nil, text: String? = nil) {
             self.type = type
             self.isCurated = isCurated
             self.hideUntitledChildren = hideUntitledChildren
+            self.hasParent = hasParent
             self.text = text
         }
     }
@@ -180,6 +183,9 @@ public struct ListQuery: Encodable, Hashable, Sendable {
         limit: 100_000,
         orderBy: [Order(.recordCreatedAt, .desc), Order(.slug, .asc)]
     )
+
+    /// Every record inside another (highlights), each with its parent among its outgoing links.
+    public static let highlights = ListQuery(filters: Filters(hasParent: true), limit: 100_000)
 
     /// The index's first row alone: how the app tells, cheaply, that a record was added elsewhere (a share, the web).
     public static let newest = ListQuery(

@@ -135,6 +135,9 @@ private struct DetailContent: View {
                 .padding(.top, Metrics.ledgerTitleGap)
             Byline(detail: detail)
                 .padding(.top, Space.iconGap)
+            if record.type == .concept {
+                writing
+            }
             if let summary = record.summary.nonBlank?.trimmingLineEnds {
                 Text(verbatim: summary)
                     .font(Typography.ledgerSummary)
@@ -151,10 +154,8 @@ private struct DetailContent: View {
             }
             DetailImages(media: detail.media)
                 .padding(.top, detail.media.contains(where: \.isImage) ? Space.detailGap : 0)
-            if let content = record.content.nonBlank {
-                MarkdownText(content, size: .regular)
-                    .textSelection(.enabled)
-                    .padding(.top, Space.detailGap)
+            if record.type != .concept {
+                writing
             }
             FactsTable(record: record)
             LinkedRecords(model: model, addLink: addLink)
@@ -168,6 +169,15 @@ private struct DetailContent: View {
         // Exactly the screen's width: a view that measures a little wider than it draws can never widen the page
         // into a sideways scroll.
         .containerRelativeFrame(.horizontal)
+    }
+
+    /// The content. A concept's is what Chase wrote about it, so it leads, under the title.
+    @ViewBuilder private var writing: some View {
+        if let content = detail.record.content.nonBlank {
+            MarkdownText(content, size: .regular)
+                .textSelection(.enabled)
+                .padding(.top, Space.detailGap)
+        }
     }
 }
 
@@ -493,8 +503,8 @@ private struct LinkedRecords: View {
     }
 }
 
-/// "Similar records": the server's nearest records by embedding that aren't linked yet, as plain rows that open
-/// their record, each with a menu to link it ("Related to", "About"…). Hidden when there are none (or they couldn't
+/// "Similar records": the server's nearest records (by embedding and shared concepts) that aren't linked yet, as plain
+/// rows that open their record, each with a menu to link it ("Related to", "About"…). Hidden when there are none (or they couldn't
 /// load).
 private struct SimilarRecords: View {
     let model: RecordDetailModel

@@ -1,3 +1,4 @@
+import EnchiridionCore
 import Foundation
 import SwiftUI
 
@@ -258,7 +259,9 @@ enum MarkdownBlock: Hashable, Sendable {
     static func inline(_ markdown: String) -> AttributedString {
         var text = (try? AttributedString(markdown: markdown, options: inlineOptions)) ?? AttributedString(markdown)
         highlightMarks(in: &text)
-        for range in text.runs.filter({ $0.link != nil }).map(\.range) {
+        for (range, link) in text.runs.compactMap({ run in run.link.map { (run.range, $0) } }) {
+            // `/some-record` is a page of the web app, which the library opens as a record.
+            text[range].link = DeepLink.absolute(link)
             text[range][AttributeScopes.SwiftUIAttributes.UnderlineStyleAttribute.self] = .single
         }
         return text

@@ -83,6 +83,94 @@ struct FilterTests {
     }
 }
 
+struct HighlightTests {
+    static func parent(_ id: Int, highlights: Int = 1) -> ListRecord {
+        var row = Fixture.row(id)
+        row.incomingLinks = Array(repeating: .init(predicate: .containedBy), count: highlights)
+        return row
+    }
+
+    static func highlight(_ id: Int, in parent: Int, _ content: String?,
+                          at date: DBTimestamp? = nil) -> ListRecord {
+        ListRecord(id: id, slug: "note-\(id)", content: content, recordCreatedAt: "2026-09-14 15:00:00",
+                   contentCreatedAt: date,
+                   outgoingLinks: [.init(predicate: .containedBy,
+                                         target: .init(id: parent, title: "Book", slug: "book"))])
+    }
+
+    @Test func theNewestOfEachParentAsPlainText() {
+        let newest = LibraryModel.newestHighlights([
+            Self.highlight(10, in: 1, "Newer, by its own date", at: "2026-10-01 10:00:00"),
+            Self.highlight(11, in: 1, "Older", at: "2026-08-01 10:00:00"),
+            Self.highlight(12, in: 2, "Lower id"),
+            Self.highlight(13, in: 2, "**Higher** id"),
+            Self.highlight(14, in: 2, "  ", at: "2026-11-01 10:00:00"),
+        ])
+        #expect(newest == [1: "Newer, by its own date", 2: "Higher id"])
+    }
+
+    @Test func theFilterKeepsRowsWithHighlights() {
+        let rows = [Fixture.row(1), Self.parent(2)]
+        #expect(LibraryModel.visible(rows, filters: .init(hasHighlights: true)).map(\.id) == [2])
+        #expect(LibraryModel.Filters(hasHighlights: true).isActive)
+    }
+
+    @MainActor @Test func loadedWithTheIndexAndFollowingChanges() async {
+        let failing = Mutex(false)
+        let transport = StubTransport { request in
+            let filters = request.json()["filters"] as? [String: Any]
+            guard filters?["hasParent"] as? Bool == true else { return .json([Self.parent(1, highlights: 2)]) }
+            if failing.withLock({ $0 }) { throw URLError(.timedOut) }
+            return .json([Self.highlight(10, in: 1, "First"), Self.highlight(11, in: 1, "Second")])
+        }
+        let library = LibraryModel(environment: .test(transport))
+        await library.load()
+        #expect(library.highlights == [1: "Second"])
+
+        failing.withLock { $0 = true }
+        await library.refresh()
+        #expect(library.state == .loaded, "highlights never fail the index")
+        #expect(library.highlights == [1: "Second"])
+
+        var edited = Fixture.record(11, slug: "note-11")
+        edited.content = "Second, edited"
+        library.apply(.updated(edited))
+        #expect(library.highlights == [1: "Second, edited"])
+        library.apply(.deleted(id: 11))
+        #expect(library.highlights == [1: "First"])
+    }
+}
+
+struct RecordLinkTests {
+    @Test func linksToRecordPagesNameTheirSlug() throws {
+        func slug(_ text: String) throws -> String? { DeepLink.recordSlug(from: try #require(URL(string: text))) }
+        #expect(try slug("/community-memory") == "community-memory")
+        #expect(try slug("https://enchiridion.chsmc.tools/community-memory?q=x#y") == "community-memory")
+        #expect(try slug("https://enchiridion.chsmc.tools/") == nil)
+        #expect(try slug("https://enchiridion.chsmc.tools/design-lab/x") == nil)
+        #expect(try slug("https://example.com/community-memory") == nil)
+        #expect(try slug("//example.com/x") == nil)
+        #expect(try slug("mailto:a@example.com") == nil)
+        #expect(try slug("enchiridion://record/4") == nil)
+    }
+
+    @MainActor @Test func aSlugIsFoundInTheRowsOrOnTheServer() async {
+        let transport = StubTransport { request in
+            switch request.route {
+            case "POST /records": .json([Fixture.row(1)])
+            case "GET /record/slug/note-9": .json(Fixture.record(9, slug: "note-9"))
+            default: .notFound
+            }
+        }
+        let library = LibraryModel(environment: .test(transport))
+        await library.load()
+        #expect(await library.recordID(slug: "record-1") == 1)
+        #expect(await transport.routes == ["POST /records"])
+        #expect(await library.recordID(slug: "note-9") == 9)
+        #expect(await library.recordID(slug: "add") == nil)
+    }
+}
+
 struct SortTests {
     /// Newest first, as the index arrives; 3 and 4 share a timestamp; 5 is untitled.
     private let rows = [

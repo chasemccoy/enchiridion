@@ -35,6 +35,8 @@ public enum Symbol {
     /// Linked-record predicates for children (`quote`, `indent-increase`).
     public static let quote = "quote.opening"
     public static let part = "increase.indent"
+    /// "Has highlights" (`highlighter`).
+    public static let highlights = "highlighter"
     /// An archived copy (`archive`).
     public static let archive = "archivebox"
     /// The web's fallback (`circle`).
