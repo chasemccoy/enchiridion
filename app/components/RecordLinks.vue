@@ -11,18 +11,18 @@
     }"
   >
     <div
-      v-for="(linksForType, predicateName) in linksByPredicateName"
-      :key="predicateName"
+      v-for="group in groups"
+      :key="group.key"
       class="RecordLinks__section"
     >
       <h2 class="RecordLinks__sectionTitle">
-        {{ capitalize(String(predicateName)) }}
-        <template v-if="linksForType.length > 3">({{ linksForType.length }})</template>
+        {{ group.label }}
+        <template v-if="group.showCount">({{ group.links.length }})</template>
       </h2>
 
       <ul class="RecordLinks__list">
         <li
-          v-for="linkData in linksForType"
+          v-for="linkData in group.links"
           :key="linkData.link.id"
         >
           <RecordLink
@@ -118,6 +118,7 @@ import type { Predicate, PredicateSlug } from '@shared/types';
 import useRecordLinks from '@app/composables/useRecordLinks';
 import type { LinkWithDirection, VirtualLink } from '@app/composables/useRecordLinks';
 import useRecords from '@app/composables/useRecords';
+import { groupLinks } from '@app/utils/conceptLinks';
 import { computed } from 'vue';
 
 const emit = defineEmits<{
@@ -130,6 +131,7 @@ const {
   links,
   relatedRecords,
   currentRecordId,
+  conceptTitle,
   truncate,
   includeChildren = false,
   variant = 'grouped',
@@ -138,6 +140,8 @@ const {
   links?: LinksForRecordAPIResponse;
   relatedRecords?: FindAllRelatedRecordsAPIResponse;
   currentRecordId?: number;
+  /** Cards variant only: the concept's name, for its sections when it's used as a format. */
+  conceptTitle?: string | null;
   truncate?: boolean;
   includeChildren?: boolean;
   /**
@@ -157,6 +161,7 @@ const { linksByPredicateName } = useRecordLinks(
   () => currentRecordId,
 );
 
+const groups = computed(() => groupLinks(linksByPredicateName.value, conceptTitle));
 const hasGroups = computed(() => Object.keys(linksByPredicateName.value).length > 0);
 const groupCount = computed(() => Object.keys(linksByPredicateName.value).length);
 

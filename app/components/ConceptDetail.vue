@@ -74,6 +74,7 @@
       :links="links"
       :relatedRecords="relatedRecords"
       :currentRecordId="modelValue?.id"
+      :conceptTitle="modelValue?.title"
       :truncate="false"
       :isMultiColumn="false"
       includeChildren
@@ -96,6 +97,7 @@ import type { FindAllRelatedRecordsAPIResponse } from '@db/queries/related-recor
 import useRecordLinks from '@app/composables/useRecordLinks';
 import { computed } from 'vue';
 import { nullableStringField } from '@app/utils';
+import { countConceptRecords } from '@app/utils/conceptLinks';
 import { pluralize } from '@shared/lib/formatting';
 
 const modelValue = defineModel<GetRecordBySlugAPIResponse>({ required: true });
@@ -126,18 +128,17 @@ const isSingleWord = computed(() => {
 });
 
 // Use the same composable that RecordLinks renders from, so the header's
-// "X records" count always equals the number of rows shown below, including
-// related_to/reference/etc. links and virtual related-record entries, and
-// excluding containment links (which aren't surfaced here).
+// "X records" count matches the rows shown below (a record that's both about a
+// format and in it counts once), including related_to/reference/etc. links and
+// virtual related-record entries, and excluding containment links (which aren't
+// surfaced here).
 const { linksByPredicateName } = useRecordLinks(
   () => links,
   () => relatedRecords,
   () => modelValue.value?.id,
 );
 
-const linkCount = computed(() =>
-  Object.values(linksByPredicateName.value).reduce((sum, group) => sum + group.length, 0),
-);
+const linkCount = computed(() => countConceptRecords(linksByPredicateName.value));
 
 function handleCreateLink(targetRecordId: DbId, predicate: PredicateSlug) {
   if (!modelValue.value) return;
