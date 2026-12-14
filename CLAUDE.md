@@ -48,7 +48,7 @@ Other commands:
 
 - `pnpm db:migrate --mark-applied` - Stamp all migration files as applied **without running them** — use to adopt an existing DB into a (re)baselined history.
 - `pnpm db:generate` / `pnpm db:studio` / `pnpm db:seed`
-- `pnpm db:backup` - Diffable JSON backup of the SQLite file. Skips virtual tables and their shadow/companion tables (`vec_*`), which are regenerable via `pnpm embed`. For a quick raw snapshot before a risky change, copy the database and its WAL into a dated folder under `db-backups/`, like the ones already there (the copies stay gitignored, and the Vite dev server never serves that folder; see Auth): `d=db-backups/$(date +%Y%m%d-%H%M%S) && mkdir -p $d && cp enchiridion.db* $d/`. Don't leave a copy beside `enchiridion.db` under another name.
+- `pnpm db:backup` - Diffable JSON backup of the SQLite file. Skips virtual tables and their shadow/companion tables (`vec_*`), which are regenerable via `pnpm embed`. For a quick raw snapshot before a risky change, copy the database and its WAL into a dated folder under `~/Data/enchiridion/backups/` on voyager, like the ones already there: `d=~/Data/enchiridion/backups/$(date +%Y%m%d-%H%M%S) && mkdir -p $d && cp ~/Data/enchiridion/enchiridion.db* $d/`.
 - `pnpm db:reset` - `db:clean && db:migrate && db:seed` (rebuilds from migrations, not push). Also `db:clean`, `db:check`.
 - `pnpm db:push` - Only safe on an **empty** DB (no vec tables yet). Avoid on a populated DB — it can't introspect past `vec_records`.
 
@@ -133,7 +133,7 @@ Required environment variables (see `.env.example`). The ports are parsed at sta
 
 - `BACKEND_PORT` - Express server port (e.g. 4321)
 - `FRONTEND_PORT` - Vite dev server port (e.g. 3456)
-- `DATABASE_NAME` - SQLite database filename
+- `ENCHIRIDION_DATA` - Folder with the database and `uploads/`. Defaults to `~/Data/enchiridion` where that exists (voyager, where it's the live data) and to the repo root elsewhere (`shared/lib/data-dir.ts`). `DATABASE_PATH` points at one other database file
 - `READWISE_TOKEN` - API token for Readwise integration
 - `OPENAI_API_KEY` - Required for embeddings / semantic search
 

@@ -8,6 +8,7 @@ import cors from 'cors';
 import { eq } from 'drizzle-orm';
 import { db } from '@db/index';
 import { records } from '@db/schema';
+import { UPLOADS_DIR } from '@shared/lib';
 import {
   ARCHIVE_CSP,
   authFromEnv,
@@ -91,7 +92,7 @@ app.use(searchRoutes);
 app.use(mediaRoutes);
 app.use(twitterRoutes);
 app.use(integrationRoutes);
-app.use('/uploads', express.static('uploads'));
+app.use('/uploads', express.static(UPLOADS_DIR));
 // Local web archives (faithful offline copies). Served from our own origin so
 // they're always frameable, unlike the live URLs. Some keep their site's
 // scripts, so while the scheme is on they're sandboxed (auth.ts, ARCHIVE_CSP):

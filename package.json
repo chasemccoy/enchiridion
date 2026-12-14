@@ -32,7 +32,7 @@
     "db:seed": "tsx backend/db/seed.ts",
     "db:clean": "rm -f enchiridion.db enchiridion.db-shm enchiridion.db-wal",
     "db:reset": "pnpm db:clean && pnpm db:migrate && pnpm db:seed",
-    "db:check": "sqlite3 enchiridion.db 'PRAGMA integrity_check;'",
+    "db:check": "pnpm run health-check",
     "db:backup": "tsx scripts/backup-database.ts",
     "sync:readwise": "tsx scripts/sync-readwise.ts",
     "sync": "pnpm sync:readwise",

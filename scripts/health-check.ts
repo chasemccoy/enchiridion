@@ -1,12 +1,10 @@
 /* eslint-disable no-console */
 import Database from 'better-sqlite3';
-import { join } from 'path';
-
-const DB_PATH = join(process.cwd(), 'enchiridion.db');
+import { DATABASE_PATH } from '../shared/lib/data-dir';
 
 function checkDatabaseIntegrity(): boolean {
   try {
-    const db = new Database(DB_PATH);
+    const db = new Database(DATABASE_PATH);
 
     if (!db.open) {
       console.error('❌ Database file is not accessible');

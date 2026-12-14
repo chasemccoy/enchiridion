@@ -190,7 +190,7 @@ A Debug build can point at another API. Release builds always use production.
 
 The Simulator on voyager runs on voyager's own network, so it reaches production as voyager itself.
 
-**Production safety.** The API on voyager and `../enchiridion.db` hold the live data. Nothing in `scripts/test.sh` touches the network. Kit's opt-in smoke test only reads. Run it from `ios/`:
+**Production safety.** The API on voyager and `~/Data/enchiridion/enchiridion.db` hold the live data. Nothing in `scripts/test.sh` touches the network. Kit's opt-in smoke test only reads. Run it from `ios/`:
 
 ```zsh
 (cd Packages/EnchiridionKit && ENCHIRIDION_LIVE=1 swift test --scratch-path .build-live --filter LiveSmokeTests)

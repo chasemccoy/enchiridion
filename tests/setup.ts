@@ -6,6 +6,7 @@
  * - DATABASE_PATH → a fresh temp SQLite file, migrated from scratch, so tests
  *   never touch enchiridion.db (this is the override backend/db/index.ts
  *   exists for)
+ * - ENCHIRIDION_DATA → the same temp folder, so uploads go there too
  * - ARCHIVE_DIR / ARCHIVE_BACKEND → temp folder, static-fetch captures only
  * - ANTHROPIC_API_KEY / OPENAI_API_KEY cleared → amber uses its heuristic
  *   plan and the embeddings layer no-ops; WAYBACK_AUTO_ARCHIVE=0 keeps new
@@ -21,6 +22,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ench-test-'));
+process.env.ENCHIRIDION_DATA = scratch;
 process.env.DATABASE_PATH = path.join(scratch, 'test.db');
 process.env.ARCHIVE_DIR = path.join(scratch, 'archives');
 process.env.ARCHIVE_BACKEND = 'fetch';

@@ -45,7 +45,7 @@ enchiridion/
 ├── shared/                # Shared types and utilities
 │   ├── lib/               # Utility functions
 │   └── types/             # TypeScript type definitions
-└── uploads/               # File storage for media uploads
+└── uploads/               # Media uploads (on voyager: ~/Data/enchiridion/uploads, beside the database)
 ```
 
 ## 🚀 Getting started

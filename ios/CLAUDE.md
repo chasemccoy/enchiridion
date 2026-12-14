@@ -37,7 +37,7 @@ scripts/xcode.sh --no-open                                                # rege
 
 voyager is the production server.
 
-- **The database.** `../enchiridion.db` is the live database.
+- **The database.** `~/Data/enchiridion/enchiridion.db` is the live database.
 - **No writes to the live API.** Never point a test, preview or script that writes at `https://enchiridion-api.chsmc.tools` or `localhost:4321`.
   - Tests use stub transports.
   - Kit's `LiveSmokeTests` only reads, and runs only with `ENCHIRIDION_LIVE=1`.
