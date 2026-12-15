@@ -202,6 +202,62 @@ struct DetailLinkingTests {
         #expect(model.linkGroups.isEmpty)
     }
 
+    @Test func changingALinkKeepsItsIDAndStoredDirection() async throws {
+        let sent = Mutex<[String]>([])
+        let transport = StubTransport { request in
+            switch request.route {
+            case "GET /record/5": return .json(Self.detail)
+            case "GET /record/5/links":
+                return .json(LinksBundle(id: 5, incomingLinks: [
+                    .init(link: Fixture.link(30, from: 3, to: 5, .relatedTo), source: .init(title: "A", slug: "a"))
+                ]))
+            case "PUT /link":
+                let body = request.json()
+                let fields = ["\(body["id"] ?? "")", "\(body["sourceId"] ?? "")", "\(body["targetId"] ?? "")",
+                              "\(body["predicate"] ?? "")"]
+                sent.withLock { $0 = fields }
+                return .json(Fixture.link(30, from: 3, to: 5, .about))
+            default: return .notFound
+            }
+        }
+        let model = RecordDetailModel(id: 5, environment: .test(transport))
+        await model.load()
+        let linked = try #require(model.linkGroups.first?.links.first)
+        #expect(await model.changeLink(linked, to: .about))
+        #expect(sent.withLock { $0 } == ["30", "3", "5", "about"],
+                "same link id, and an incoming link stays from the other record")
+    }
+
+    @Test func deletingAHighlightDeletesTheRecord() async throws {
+        let deleted = Mutex(false)
+        let transport = StubTransport { request in
+            switch request.route {
+            case "GET /record/5": return .json(Self.detail)
+            case "GET /record/5/links":
+                let gone = deleted.withLock { $0 }
+                return .json(LinksBundle(id: 5, incomingLinks: gone ? [] : [
+                    .init(link: Fixture.link(40, from: 11, to: 5, .containedBy),
+                          source: .init(title: nil, slug: "hl", type: .artifact, content: "A line."))
+                ]))
+            case "DELETE /media/record/11": return .json([Media]())
+            case "DELETE /record/11":
+                deleted.withLock { $0 = true }
+                return .json([Fixture.record(11, slug: "hl")])
+            default: return .notFound
+            }
+        }
+        let log = ChangeLog()
+        let model = RecordDetailModel(id: 5, environment: .test(transport), onChange: log.handler)
+        await model.load()
+        let highlight = try #require(model.linkGroups.first?.links.first)
+        #expect(highlight.isHighlight)
+        #expect(await model.deleteHighlight(highlight))
+        #expect(model.linkGroups.isEmpty)
+        #expect(log.changes == [.deleted(id: 11)])
+        let routes = await transport.routes
+        #expect(routes.firstIndex(of: "DELETE /media/record/11")! < routes.firstIndex(of: "DELETE /record/11")!)
+    }
+
     @Test func aFailedLinkSaysSo() async {
         let model = RecordDetailModel(id: 5, environment: .test(server(failPut: true)))
         await model.load()

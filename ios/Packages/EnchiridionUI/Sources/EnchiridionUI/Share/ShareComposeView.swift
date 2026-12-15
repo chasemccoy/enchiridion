@@ -96,7 +96,9 @@ public struct ShareComposeView: View {
                 }
             }
             .inlineNavigationTitle()
-            .linkPickerDestinations(search: model.linkSearch, path: $path) { row, predicate in
+            .linkPickerDestinations(search: model.linkSearch, path: $path,
+                                    from: LinkViewpoint(type: model.draft.type, title: model.draft.title)) {
+                row, predicate in
                 model.draft.link(PendingLink(row, predicate: predicate))
             }
         }
@@ -171,7 +173,7 @@ public struct ShareComposeView: View {
                         .font(Typography.toggleLabel)
                         .tint(Palette.primary)
                 }
-                PendingLinks(links: $model.draft.links) {
+                PendingLinks(links: $model.draft.links, type: model.draft.type) {
                     focus = nil
                     path = [.record]
                 }
@@ -237,7 +239,7 @@ private struct LinksFailedEnding: View {
             Label("Saved, but some links weren't added", systemImage: Symbol.failure)
                 .font(Typography.stateTitle)
                 .foregroundStyle(Palette.textHighlighted)
-            Text(verbatim: model.failedLinks.map { "\($0.predicate.menuName) \($0.displayTitle)" }
+            Text(verbatim: model.failedLinks.map { "\(LinkChoices.label($0.predicate, viewedType: model.draft.type)) \($0.displayTitle)" }
                 .joined(separator: "\n"))
                 .font(Typography.stateMessage)
                 .foregroundStyle(Palette.textMuted)

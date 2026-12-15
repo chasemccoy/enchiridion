@@ -350,7 +350,7 @@ public struct Link: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
-/// `GET /record/:id/links`: every link touching the record, both ways, with the far end's title and slug. The nested
+/// `GET /record/:id/links`: every link touching the record, both ways, with the far end's title, slug and type. The nested
 /// `target`/`source` have no id: use the link's `targetId`/`sourceId`. Link fields read straight through.
 public struct LinksBundle: Codable, Hashable, Sendable, Identifiable {
     public var id: Int
@@ -371,10 +371,13 @@ public struct LinksBundle: Codable, Hashable, Sendable, Identifiable {
         public struct Target: Codable, Hashable, Sendable {
             public var title: String?
             public var slug: String
+            /// Nil from a server older than the field: then the link choices can't be narrowed.
+            public var type: RecordType?
 
-            public init(title: String?, slug: String) {
+            public init(title: String?, slug: String, type: RecordType? = nil) {
                 self.title = title
                 self.slug = slug
+                self.type = type
             }
         }
 
@@ -411,12 +414,15 @@ public struct LinksBundle: Codable, Hashable, Sendable, Identifiable {
         public struct Source: Codable, Hashable, Sendable {
             public var title: String?
             public var slug: String
+            /// Nil from a server older than the field.
+            public var type: RecordType?
             /// The web shows it for an untitled source (a highlight).
             public var content: String?
 
-            public init(title: String?, slug: String, content: String? = nil) {
+            public init(title: String?, slug: String, type: RecordType? = nil, content: String? = nil) {
                 self.title = title
                 self.slug = slug
+                self.type = type
                 self.content = content
             }
         }

@@ -51,22 +51,26 @@ struct LinkGroupTests {
         #expect(bare.displayTitle == "x")
     }
 
-    @Test func aFormatLeadsWithRecordsAboutItThenInIt() {
+    @Test func aConceptLeadsWithRecordsAboutItThenInItThenTagged() {
         func incoming(_ id: Int, _ predicate: EnchiridionKit.Predicate) -> LinksBundle.IncomingLink {
             .init(link: Fixture.link(id, from: id, to: 5, predicate), source: .init(title: "R\(id)", slug: "r\(id)"))
         }
         let format = LinksBundle(id: 5, incomingLinks: [
             incoming(20, .relatedTo), incoming(21, .hasFormat), incoming(22, .taggedWith), incoming(23, .hasFormat),
+            incoming(24, .about),
         ])
         func labels(_ bundle: LinksBundle, _ title: String?) -> [String] {
             RecordDetailModel.linkGroups(bundle, conceptTitle: title).map(\.label)
         }
-        #expect(labels(format, "Book") == ["About books (1)", "Books (2)", "Related to"])
-        #expect(labels(format, " ") == ["Related to", "Format of", "Tag of"])
-        #expect(labels(format, nil) == ["Related to", "Format of", "Tag of"])
+        #expect(labels(format, "Book") == ["About books (1)", "Books (2)", "Tagged book (1)", "Related to"])
+        #expect(labels(format, " ") == ["Related to", "Format of", "Tag of", "Subject of"])
+        #expect(labels(format, nil) == ["Related to", "Format of", "Tag of", "Subject of"])
         #expect(labels(LinksBundle(id: 5, incomingLinks: [incoming(21, .hasFormat)]), "PDF") == ["PDFs (1)"])
-        #expect(labels(LinksBundle(id: 5, incomingLinks: [incoming(22, .taggedWith)]), "Book") == ["Tag of"],
-                "never used as a format")
+        let topic = LinksBundle(id: 5, incomingLinks: [incoming(22, .taggedWith), incoming(24, .about),
+                                                       incoming(20, .relatedTo)])
+        #expect(labels(topic, "Communal computing") == ["About communal computing (1)",
+                                                        "Tagged communal computing (1)", "Related to"],
+                "never used as a format: by its name, not a plural")
     }
 
     @Test(arguments: [("Book", "books"), ("PDF", "PDFs"), (" Story ", "stories"), ("Software", "software"),

@@ -331,6 +331,7 @@ export const linksForRecord = async (recordId: RecordSelect['id']) => {
             columns: {
               title: true,
               slug: true,
+              type: true,
             },
           },
         },
@@ -341,6 +342,7 @@ export const linksForRecord = async (recordId: RecordSelect['id']) => {
             columns: {
               title: true,
               slug: true,
+              type: true,
               content: true,
             },
           },

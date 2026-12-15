@@ -14,20 +14,28 @@ public struct LinkedRecord: Identifiable, Hashable, Sendable {
     public var recordID: Int
     public var title: String?
     public var slug: String
+    /// The other end's type: which link types it can be changed to. Nil from a server that doesn't send it.
+    public var type: RecordType?
     /// The source's content, sent for incoming links only: an untitled highlight shows it instead of a title.
     public var content: String?
     public var notes: String?
 
     public init(linkID: Int, direction: LinkDirection, predicate: Predicate, recordID: Int, title: String?,
-                slug: String, content: String? = nil, notes: String? = nil) {
+                slug: String, type: RecordType? = nil, content: String? = nil, notes: String? = nil) {
         self.linkID = linkID
         self.direction = direction
         self.predicate = predicate
         self.recordID = recordID
         self.title = title
         self.slug = slug
+        self.type = type
         self.content = content
         self.notes = notes
+    }
+
+    /// A record inside the shown one (a highlight): it can be deleted, but its link can't be changed.
+    public var isHighlight: Bool {
+        direction == .incoming && predicate.type == .containment
     }
 
     /// Unique within a record's links: a link from a record to itself is listed both ways under one link id.
@@ -47,7 +55,7 @@ public struct LinkGroup: Identifiable, Hashable, Sendable {
     /// The predicate's name as the vocabulary has it (lowercase): the group's key.
     public var name: String
     public var links: [LinkedRecord]
-    /// What the group shows instead of its name: "About books (4)" on the page of a concept used as a format.
+    /// What the group shows instead of its name on a concept's page: "About books (4)", "Tagged design (35)".
     public var heading: String?
 
     public init(name: String, links: [LinkedRecord], heading: String? = nil) {
@@ -333,6 +341,45 @@ public final class RecordDetailModel {
         }
     }
 
+    /// Changes how a record is linked (`PUT /link` with the link's id), then reloads the links. `predicate` is as
+    /// stored, source to target (`LinkChoices.existing`). A failure sets `actionError`.
+    @discardableResult
+    public func changeLink(_ linked: LinkedRecord, to predicate: Predicate) async -> Bool {
+        guard predicate != linked.predicate else { return true }
+        guard !isLinking, !isDeleted else { return false }
+        isLinking = true
+        defer { isLinking = false }
+        let (source, target) = linked.direction == .outgoing ? (id, linked.recordID) : (linked.recordID, id)
+        do {
+            _ = try await client.putLink(LinkInput(id: linked.linkID, sourceId: source, targetId: target,
+                                                   predicate: predicate))
+            await reloadLinks()
+            return true
+        } catch {
+            if let error = EnchiridionError.classify(error) { actionError = error }
+            await reloadLinks()
+            return false
+        }
+    }
+
+    /// Deletes a highlight of this record: the highlight itself (its media first, as every delete), not just its
+    /// link. Then the links reload, and whoever listens hears it's gone. A failure sets `actionError`.
+    @discardableResult
+    public func deleteHighlight(_ linked: LinkedRecord) async -> Bool {
+        guard linked.isHighlight, !isLinking, !isDeleted else { return false }
+        isLinking = true
+        defer { isLinking = false }
+        do {
+            try await RecordDeletion.run(id: linked.recordID, client: client)
+            onChange?(.deleted(id: linked.recordID))
+            await reloadLinks()
+            return true
+        } catch {
+            if let error = EnchiridionError.classify(error) { actionError = error }
+            return false
+        }
+    }
+
     /// The links alone, after this screen changed them. A failure keeps the ones shown less the change: the next
     /// refresh brings them right.
     private func reloadLinks() async {
@@ -395,17 +442,19 @@ public final class RecordDetailModel {
     /// its inverse's), groups in order of first appearance with the outgoing links first, each in the server's order.
     /// Containment links are included, unlike the web's link list, which shows them elsewhere.
     ///
-    /// A concept used as a format (pass its title) leads with the records about it, then the records in that format:
-    /// "About books (4)", "Books (31)", in place of "Tag of" and "Format of".
+    /// A concept (pass its title) leads with the records about it, then, for a concept used as a format, the
+    /// records in it, then the ones tagged with it, each counted: "About books (4)", "Books (31)", "Tagged book (2)"
+    /// for a format, "About design (3)", "Tagged design (35)" otherwise (the web's `groupLinks`).
     public nonisolated static func linkGroups(_ bundle: LinksBundle, conceptTitle: String? = nil) -> [LinkGroup] {
         let outgoing = bundle.outgoingLinks.map { link in
             LinkedRecord(linkID: link.id, direction: .outgoing, predicate: link.predicate, recordID: link.targetId,
-                         title: link.target.title, slug: link.target.slug, notes: link.notes)
+                         title: link.target.title, slug: link.target.slug, type: link.target.type,
+                         notes: link.notes)
         }
         let incoming = bundle.incomingLinks.map { link in
             LinkedRecord(linkID: link.id, direction: .incoming, predicate: link.predicate, recordID: link.sourceId,
-                         title: link.source.title, slug: link.source.slug, content: link.source.content,
-                         notes: link.notes)
+                         title: link.source.title, slug: link.source.slug, type: link.source.type,
+                         content: link.source.content, notes: link.notes)
         }
         var order: [String] = []
         var groups: [String: [LinkedRecord]] = [:]
@@ -414,14 +463,18 @@ public final class RecordDetailModel {
             if groups[name] == nil { order.append(name) }
             groups[name, default: []].append(linked)
         }
+        let subjectOf = Predicate.about.displayName(.incoming)
         let formatOf = Predicate.hasFormat.displayName(.incoming)
         let tagOf = Predicate.taggedWith.displayName(.incoming)
         var lead: [LinkGroup] = []
-        if let plural = conceptTitle.flatMap(ConceptName.plural), groups[formatOf] != nil {
-            for (name, heading) in [(tagOf, "About \(plural)"), (formatOf, ConceptName.capitalized(plural))] {
-                guard let links = groups[name] else { continue }
-                lead.append(LinkGroup(name: name, links: links, heading: "\(heading) (\(links.count))"))
-                order.removeAll { $0 == name }
+        if let inSentence = conceptTitle.flatMap(ConceptName.inSentence) {
+            // A format reads as a plural ("books"), anything else by its name ("communal computing").
+            let name = groups[formatOf] != nil ? ConceptName.plural(conceptTitle ?? "") ?? inSentence : inSentence
+            for (key, heading) in [(subjectOf, "About \(name)"), (formatOf, ConceptName.capitalized(name)),
+                                   (tagOf, "Tagged \(inSentence)")] {
+                guard let links = groups[key] else { continue }
+                lead.append(LinkGroup(name: key, links: links, heading: "\(heading) (\(links.count))"))
+                order.removeAll { $0 == key }
             }
         }
         return lead + order.map { LinkGroup(name: $0, links: groups[$0] ?? []) }

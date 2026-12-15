@@ -72,7 +72,9 @@ public struct RecordDetailScreen: View {
             RecordEditorSheet(model: session.model)
         }
         .sheet(item: $linking) { session in
-            LinkPickerSheet(search: session.search) { row, predicate in
+            LinkPickerSheet(search: session.search,
+                            from: LinkViewpoint(type: model.record?.type ?? .artifact, title: model.record?.title)) {
+                row, predicate in
                 Task { await model.addLink(to: row.id, predicate: predicate) }
             }
         }
@@ -459,10 +461,13 @@ private struct FactRow<Value: View>: View {
 }
 
 /// "Linked records" with Add link, then a group per predicate as it reads from this record ("Created by", "Tagged
-/// with"): its label, then its records as plain rows. Each row opens its record; its context menu removes the link.
+/// with"): its label, then its records as plain rows. Each row opens its record. Its context menu changes the link's
+/// type (the ones that fit the two kinds of record, `LinkChoices.existing`; none when only one does) and removes the
+/// link; a highlight's has only Delete highlight, which asks first.
 private struct LinkedRecords: View {
     let model: RecordDetailModel
     let addLink: () -> Void
+    @State private var deletingHighlight: LinkedRecord?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -488,10 +493,31 @@ private struct LinkedRecords: View {
                         }
                         .buttonStyle(LedgerRowButtonStyle())
                         .contextMenu {
-                            Button(role: .destructive) {
-                                Task { await model.removeLink(link) }
-                            } label: {
-                                Label("Remove link", systemImage: Symbol.unlink)
+                            if link.isHighlight {
+                                Button(role: .destructive) {
+                                    deletingHighlight = link
+                                } label: {
+                                    Label("Delete highlight", systemImage: Symbol.delete)
+                                }
+                            } else {
+                                let options = LinkChoices.existing(
+                                    predicate: link.predicate, direction: link.direction,
+                                    viewedType: model.record?.type ?? .artifact, linkedType: link.type)
+                                if options.choices.count > 1 {
+                                    Picker("Link type", selection: Binding(get: { link.predicate }, set: { predicate in
+                                        Task { await model.changeLink(link, to: predicate) }
+                                    })) {
+                                        ForEach(options.choices) { choice in
+                                            Text(verbatim: choice.label).tag(choice.predicate)
+                                        }
+                                    }
+                                    .pickerStyle(.menu)
+                                }
+                                Button(role: .destructive) {
+                                    Task { await model.removeLink(link) }
+                                } label: {
+                                    Label("Remove link", systemImage: Symbol.unlink)
+                                }
                             }
                         }
                     }
@@ -500,6 +526,15 @@ private struct LinkedRecords: View {
             }
         }
         .padding(.top, Metrics.ledgerHeadingGap)
+        .confirmationDialog("Delete this highlight?", isPresented: Binding(
+            get: { deletingHighlight != nil }, set: { if !$0 { deletingHighlight = nil } }
+        ), titleVisibility: .visible, presenting: deletingHighlight) { highlight in
+            Button("Delete highlight", role: .destructive) {
+                Task { await model.deleteHighlight(highlight) }
+            }
+        } message: { _ in
+            Text("It will be removed from your library. This can't be undone.")
+        }
     }
 }
 
@@ -526,9 +561,11 @@ private struct SimilarRecords: View {
                             .buttonStyle(LedgerRowButtonStyle())
                             Menu {
                                 Section("Link as") {
-                                    ForEach(Predicate.linkOptions, id: \.self) { predicate in
-                                        Button(predicate.menuName) {
-                                            Task { await model.addLink(to: item.id, predicate: predicate) }
+                                    ForEach(LinkChoices.new(viewedType: model.record?.type ?? .artifact,
+                                                            viewedTitle: model.record?.title,
+                                                            linkedType: item.record.type)) { choice in
+                                        Button(choice.label) {
+                                            Task { await model.addLink(to: item.id, predicate: choice.predicate) }
                                         }
                                     }
                                 }

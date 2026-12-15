@@ -84,7 +84,7 @@ public struct RecordEditorSheet: View {
                             .tint(Palette.primary)
                     }
                     if model.isNew {
-                        PendingLinks(links: $model.links) {
+                        PendingLinks(links: $model.links, type: model.draft.type) {
                             focus = nil
                             path = [.record]
                         }
@@ -99,7 +99,9 @@ public struct RecordEditorSheet: View {
             }
             .dismissesKeyboardInteractively()
             .background(Palette.page)
-            .linkPickerDestinations(search: model.linkSearch, path: $path) { row, predicate in
+            .linkPickerDestinations(search: model.linkSearch, path: $path,
+                                    from: LinkViewpoint(type: model.draft.type, title: model.draft.title)) {
+                row, predicate in
                 model.links.link(PendingLink(row, predicate: predicate))
             }
             .navigationTitle(model.isNew ? "New record" : "Edit record")
@@ -128,7 +130,7 @@ public struct RecordEditorSheet: View {
                 }
                 Button("Done", role: .cancel) { dismiss() }
             } message: {
-                Text(verbatim: model.failedLinks.map { "\($0.predicate.menuName) \($0.displayTitle)" }
+                Text(verbatim: model.failedLinks.map { "\(LinkChoices.label($0.predicate, viewedType: model.draft.type)) \($0.displayTitle)" }
                     .joined(separator: "\n"))
             }
             .confirmationDialog("Discard your changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
