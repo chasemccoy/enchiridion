@@ -49,7 +49,7 @@ function isFormat(links: LinksByPredicateName): boolean {
 /**
  * The sections of a concept page, given the concept's title: the records about it first, then (for
  * a format) the records in that format, then the ones it's a tag on, then everything else.
- * "About books", "Books", "Where books come up". Without a title the groups keep their link names.
+ * "About books", "Books", "Tagged book". Without a title the groups keep their link names.
  */
 export function groupLinks(links: LinksByPredicateName, conceptTitle?: string | null): LinkGroup[] {
   const groups = Object.entries(links).map(([key, group]) => ({
@@ -66,7 +66,7 @@ export function groupLinks(links: LinksByPredicateName, conceptTitle?: string | 
   const leadLabels: Record<string, string> = {
     [SUBJECT_OF]: `About ${name}`,
     [FORMAT_OF]: capitalize(name),
-    [TAG_OF]: `Where ${name} ${format ? 'come' : 'comes'} up`,
+    [TAG_OF]: `Tagged ${conceptNameInSentence(conceptTitle)}`,
   };
   const lead = Object.entries(leadLabels).flatMap(([key, label]) => {
     const group = links[key];

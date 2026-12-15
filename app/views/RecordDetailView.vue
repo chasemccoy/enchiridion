@@ -37,6 +37,7 @@ import RecordDetail from '@app/components/RecordDetail.vue';
 import useApiClient from '@app/composables/useApiClient';
 import useRecord from '@app/composables/useRecord';
 import useMedia from '@app/composables/useMedia';
+import useConfirm from '@app/composables/useConfirm';
 import { computed, onBeforeUnmount, onDeactivated, ref, toRaw, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { Head } from '@unhead/vue/components';
@@ -57,6 +58,7 @@ const { getRecordBySlug, getRecordLinks, upsertRecord, deleteRecord, getSimilarR
 const { uploadMedia, deleteMedia, deleteMediaForRecord } = useMedia();
 const { fetch: apiFetch } = useApiClient();
 const { upsertLink, deleteLink } = useLink();
+const confirm = useConfirm();
 
 const record = ref<GetRecordBySlugAPIResponse | undefined>();
 
@@ -299,7 +301,13 @@ function handleUpdatePredicate({ link, predicate }: { link: LinkSelect; predicat
 }
 
 // A highlight is its own record, deleted from its source's page, which stays open.
-function handleDeleteHighlight(id: DbId) {
+async function handleDeleteHighlight(id: DbId) {
+  const confirmed = await confirm({
+    title: 'Delete this highlight?',
+    description: 'It will be removed from your library. This can’t be undone.',
+    confirmLabel: 'Delete highlight',
+  });
+  if (!confirmed) return;
   deleteRecordMutation(id, {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['get-record-links'] });
@@ -318,7 +326,15 @@ function handleDeleteHighlight(id: DbId) {
 
 // Media first, then the record, as the iOS app does: deleting the record first would drop its media rows and leave
 // the files on voyager's disk with nothing pointing at them.
-function handleDeleteRecord(id: DbId) {
+async function handleDeleteRecord(id: DbId) {
+  const title = record.value?.title?.trim();
+  const confirmed = await confirm({
+    title: title ? `Delete “${title}”?` : 'Delete this record?',
+    description:
+      'It will be removed from your library, along with its links. This can’t be undone.',
+    confirmLabel: 'Delete record',
+  });
+  if (!confirmed) return;
   // A pending edit to a record about to be deleted has nowhere to go.
   pending = null;
   clearTimeout(timer);

@@ -1,4 +1,4 @@
-/** Concept page sections: About, the format's own records, where it comes up, then the rest. */
+/** Concept page sections: About, the format's own records, tagged records, then the rest. */
 import { describe, expect, it } from 'vitest';
 import { countConceptRecords, groupLinks, pluralConceptName } from '@app/utils/conceptLinks';
 import { getInverse } from '@shared/types';
@@ -30,7 +30,7 @@ const TAG_OF = getInverse('tagged_with').name;
 const SUBJECT_OF = getInverse('about').name;
 
 describe('groupLinks', () => {
-  it('leads a format with About, its records, then where it comes up', () => {
+  it('leads a format with About, its records, then its tagged records', () => {
     const links = {
       'related to': incoming(9),
       [TAG_OF]: incoming(3),
@@ -40,7 +40,7 @@ describe('groupLinks', () => {
     expect(summary(links, 'Book')).toEqual([
       ['About books', 1, true],
       ['Books', 2, true],
-      ['Where books come up', 1, true],
+      ['Tagged book', 1, true],
       ['Related to', 1, false],
     ]);
   });
@@ -48,7 +48,7 @@ describe('groupLinks', () => {
   it('keeps tagged records out of About', () => {
     expect(summary({ [FORMAT_OF]: incoming(2), [TAG_OF]: incoming(3) }, 'book')).toEqual([
       ['Books', 1, true],
-      ['Where books come up', 1, true],
+      ['Tagged book', 1, true],
     ]);
   });
 
@@ -60,7 +60,7 @@ describe('groupLinks', () => {
     };
     expect(summary(links, 'Communal computing')).toEqual([
       ['About communal computing', 1, true],
-      ['Where communal computing comes up', 4, true],
+      ['Tagged communal computing', 4, true],
       ['Tagged with', 1, false],
     ]);
   });
