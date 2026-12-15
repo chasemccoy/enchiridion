@@ -9,15 +9,21 @@
       autofocus
     />
 
-    <RecordTypeSelectButton
-      v-if="modelValue.type"
-      v-model="modelValue.type"
+    <LinkProperties
+      v-model="links"
+      :recordType="recordType"
+      :url="url"
+      :title="modelValue.title"
+      :text="suggestionText"
     />
 
-    <MarkdownEditor
-      v-model="content"
-      class="AddRecordForm__content"
-      placeholder="Main content of the record"
+    <UTextarea
+      v-model="notes"
+      class="AddRecordForm__thought"
+      variant="none"
+      placeholder="What struck you?"
+      :rows="4"
+      autoresize
     />
 
     <AttachmentGallery
@@ -27,24 +33,20 @@
       @fileDelete="handleFileDelete"
     />
 
-    <RecordMetadataSheet
-      v-model:summary="summary"
-      v-model:url="url"
-      v-model:notes="notes"
-      v-model:slug="slug"
-      :published="createdAt"
-      :style="{ '--metadata-sheet-label-width': '94px', '--metadata-sheet-gap': '10px' }"
-      with-slug
-    />
-
-    <div class="AddRecordForm__actions">
-      <RelationshipSelect
-        :sourceType="recordType"
-        :sourceTitle="modelValue.title"
-        @createLink="handleCreateLink"
-      />
-
-      <FileUploadButton @fileUpload="handleFileUpload" />
+    <div class="AddRecordForm__detailsBar">
+      <button
+        type="button"
+        class="AddRecordForm__detailsToggle"
+        :aria-expanded="showDetails"
+        @click="toggleDetails"
+      >
+        <UIcon
+          name="i-lucide-chevron-right"
+          class="AddRecordForm__detailsChevron"
+          :class="{ 'AddRecordForm__detailsChevron--open': showDetails }"
+        />
+        Type, files and other details
+      </button>
 
       <USwitch
         v-model="modelValue.isCurated"
@@ -53,21 +55,35 @@
       />
     </div>
 
-    <div v-if="links.length > 0">
-      <ul class="AddRecordForm__links">
-        <li
-          v-for="link in links"
-          :key="link.targetId"
-        >
-          <RecordLink
-            :modelValue="link.targetId"
-            :predicate="link.predicate"
-            :viewedType="recordType"
-            @updatePredicate="(predicate) => handleUpdatePredicate(link, predicate)"
-            @deleteLink="() => handleDeleteLink(link.targetId)"
-          />
-        </li>
-      </ul>
+    <div
+      v-if="showDetails"
+      class="AddRecordForm__details"
+    >
+      <RecordTypeSelectButton
+        v-if="modelValue.type"
+        v-model="modelValue.type"
+      />
+
+      <MarkdownEditor
+        v-model="content"
+        class="AddRecordForm__content"
+        placeholder="Main content of the record"
+      />
+
+      <RecordMetadataSheet
+        v-model:summary="summary"
+        v-model:url="url"
+        v-model:slug="slug"
+        :published="createdAt"
+        :style="{ '--metadata-sheet-label-width': '94px', '--metadata-sheet-gap': '10px' }"
+        :with-notes="false"
+        with-slug
+      />
+
+      <FileUploadButton
+        class="AddRecordForm__upload"
+        @fileUpload="handleFileUpload"
+      />
     </div>
 
     <UButton
@@ -100,10 +116,7 @@ import type {
 import AttachmentGallery from '@app/components/AttachmentGallery.vue';
 import { mediaFileToDataURL, nullableStringField } from '@app/utils';
 import RecordMetadataSheet from '@app/components/RecordMetadataSheet.vue';
-import RelationshipSelect from '@app/components/RelationshipSelect.vue';
-import type { DbId } from '@shared/types/api';
-import type { Predicate, PredicateSlug } from '@shared/types';
-import RecordLink from '@app/components/RecordLink.vue';
+import LinkProperties from '@app/components/LinkProperties.vue';
 
 const modelValue = defineModel<RecordSelect | RecordInsert>({ required: true });
 
@@ -182,24 +195,26 @@ function handleFileDelete({ url }: { url?: string }) {
   files.value = files.value.filter((file) => file.url !== url);
 }
 
-function handleCreateLink(targetRecordId: DbId, predicate: PredicateSlug) {
-  links.value.push({
-    targetId: targetRecordId,
-    predicate,
-  });
-}
+// The summary, content and your thought, for the suggestions to read besides the title.
+const suggestionText = computed(() =>
+  [summary.value, content.value, notes.value].filter(Boolean).join('\n\n'),
+);
 
-function handleDeleteLink(targetId: DbId) {
-  links.value = links.value.filter((link) => link.targetId !== targetId);
+// The details open by themselves when something arrives in them (a shared page's text), unless
+// you've opened or closed them yourself.
+const showDetails = ref(false);
+const detailsToggled = ref(false);
+function toggleDetails() {
+  detailsToggled.value = true;
+  showDetails.value = !showDetails.value;
 }
-
-function handleUpdatePredicate(link: PartialLinkInsert, predicate: Predicate) {
-  links.value = links.value.map((existing) =>
-    existing.targetId === link.targetId
-      ? { ...existing, predicate: predicate.slug as PredicateSlug }
-      : existing,
-  );
-}
+watch(
+  () => !!content.value?.trim(),
+  (hasContent) => {
+    if (hasContent && !detailsToggled.value) showDetails.value = true;
+  },
+  { immediate: true },
+);
 </script>
 
 <style scoped>
@@ -228,9 +243,52 @@ function handleUpdatePredicate(link: PartialLinkInsert, predicate: Predicate) {
   flex-wrap: wrap;
 }
 
-.AddRecordForm__links {
-  li + li {
-    margin-top: 16px;
+.AddRecordForm__thought {
+  width: 100%;
+
+  & :deep(textarea) {
+    padding-inline: 0;
+    font-size: 0.95rem;
   }
+}
+
+.AddRecordForm__detailsBar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.AddRecordForm__detailsToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.8rem;
+  color: var(--ui-text-muted);
+  cursor: pointer;
+
+  &:hover {
+    color: var(--ui-text);
+  }
+}
+
+.AddRecordForm__detailsChevron {
+  width: 14px;
+  height: 14px;
+  transition: transform 0.15s ease;
+}
+
+.AddRecordForm__detailsChevron--open {
+  transform: rotate(90deg);
+}
+
+.AddRecordForm__details {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.AddRecordForm__upload {
+  align-self: flex-start;
 }
 </style>

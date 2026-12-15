@@ -90,7 +90,10 @@
       <span class="RecordMetadataSheet__static">{{ published }}</span>
     </div>
 
-    <div class="RecordMetadataSheet__row">
+    <div
+      v-if="withNotes"
+      class="RecordMetadataSheet__row"
+    >
       <span class="RecordMetadataSheet__label">
         <UIcon
           class="RecordMetadataSheet__icon"
@@ -124,11 +127,17 @@ const url = defineModel<string | undefined>('url');
 const notes = defineModel<string | undefined>('notes');
 const slug = defineModel<string>('slug', { default: '' });
 
-const { published = null, withSlug = false } = defineProps<{
+const {
+  published = null,
+  withSlug = false,
+  withNotes = true,
+} = defineProps<{
   /** Formatted publish date; the row is hidden when absent. */
   published?: string | null;
   /** Render an editable, auto-slugifying Slug row (add form only). */
   withSlug?: boolean;
+  /** Render the Notes row. The add form asks for notes elsewhere. */
+  withNotes?: boolean;
 }>();
 
 // Slugify whatever is typed into the slug row.

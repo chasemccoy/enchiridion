@@ -1,6 +1,8 @@
 import { hybridSearchListRecords } from '@db/queries/hybrid-search';
 import { listRecords } from '@db/queries/records';
 import { semanticSearchListRecords } from '@db/queries/semantic-search';
+import { suggestionsForNewRecord } from '@db/queries/suggestions';
+import { z } from 'zod/v4';
 import { isEmbeddingEnabled } from '@integrations/embeddings';
 import { Router } from 'express';
 
@@ -65,6 +67,26 @@ searchRoutes.get('/search/hybrid', async (req, res, next) => {
       limit: Number.isFinite(limit) ? limit : 50,
     });
     res.json(results);
+  } catch (error) {
+    next(error);
+  }
+});
+
+// ============================================================================
+// POST
+// ============================================================================
+
+const SuggestionsInputSchema = z.object({
+  url: z.string().max(4000).nullish(),
+  title: z.string().max(2000).nullish(),
+  text: z.string().max(20000).nullish(),
+});
+
+// What a record being added probably links to (author, format, tags), with the formats and concepts
+// to choose from. POST because the text can be long.
+searchRoutes.post('/suggestions', async (req, res, next) => {
+  try {
+    res.json(await suggestionsForNewRecord(SuggestionsInputSchema.parse(req.body ?? {})));
   } catch (error) {
     next(error);
   }
