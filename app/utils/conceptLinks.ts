@@ -10,7 +10,8 @@ export type LinkGroup = {
   showCount: boolean;
 };
 
-// The names useRecordLinks gives incoming has_format and tagged_with links.
+// The names useRecordLinks gives incoming about, has_format and tagged_with links.
+const SUBJECT_OF = 'subject of';
 const FORMAT_OF = 'format of';
 const TAG_OF = 'tag of';
 
@@ -32,8 +33,13 @@ export function pluralConceptName(title: string): string {
   const name = title.trim();
   const irregular = IRREGULAR_PLURALS[name.toLowerCase()];
   if (irregular) return irregular;
-  const isAcronym = /^\p{Lu}{2}/u.test(name);
-  return `${isAcronym ? name : name.charAt(0).toLowerCase() + name.slice(1)}s`;
+  return `${conceptNameInSentence(name)}s`;
+}
+
+/** A concept's name cased for mid-sentence: "Communal computing" → "communal computing", "PDF" stays. */
+export function conceptNameInSentence(title: string): string {
+  const name = title.trim();
+  return /^\p{Lu}{2}/u.test(name) ? name : name.charAt(0).toLowerCase() + name.slice(1);
 }
 
 function isFormat(links: LinksByPredicateName): boolean {
@@ -41,8 +47,9 @@ function isFormat(links: LinksByPredicateName): boolean {
 }
 
 /**
- * The sections of a links list. A concept used as a format (pass its title) leads
- * with the records about it, then the records in that format: "About books", "Books".
+ * The sections of a concept page, given the concept's title: the records about it first, then (for
+ * a format) the records in that format, then the ones it's a tag on, then everything else.
+ * "About books", "Books", "Where books come up". Without a title the groups keep their link names.
  */
 export function groupLinks(links: LinksByPredicateName, conceptTitle?: string | null): LinkGroup[] {
   const groups = Object.entries(links).map(([key, group]) => ({
@@ -51,27 +58,30 @@ export function groupLinks(links: LinksByPredicateName, conceptTitle?: string | 
     links: group,
     showCount: group.length > 3,
   }));
-  if (!conceptTitle?.trim() || !isFormat(links)) return groups;
+  if (!conceptTitle?.trim()) return groups;
 
-  const plural = pluralConceptName(conceptTitle);
-  const lead = [
-    { key: TAG_OF, label: `About ${plural}` },
-    { key: FORMAT_OF, label: capitalize(plural) },
-  ].flatMap(({ key, label }) => {
+  // A format reads as a plural ("books"), anything else by its name ("communal computing").
+  const format = isFormat(links);
+  const name = format ? pluralConceptName(conceptTitle) : conceptNameInSentence(conceptTitle);
+  const leadLabels: Record<string, string> = {
+    [SUBJECT_OF]: `About ${name}`,
+    [FORMAT_OF]: capitalize(name),
+    [TAG_OF]: `Where ${name} ${format ? 'come' : 'comes'} up`,
+  };
+  const lead = Object.entries(leadLabels).flatMap(([key, label]) => {
     const group = links[key];
     return group?.length ? [{ key, label, links: group, showCount: true }] : [];
   });
-  return [...lead, ...groups.filter(({ key }) => key !== TAG_OF && key !== FORMAT_OF)];
+  return [...lead, ...groups.filter(({ key }) => !(key in leadLabels))];
 }
 
-/**
- * A concept page's record total: one per row, except that on a format's page a
- * record linked as both its format and its tag counts once.
- */
+/** A concept page's record total: each linked record once, however many ways it's linked. */
 export function countConceptRecords(links: LinksByPredicateName): number {
-  const rows = Object.values(links).reduce((sum, group) => sum + group.length, 0);
-  if (!isFormat(links)) return rows;
-  const inFormat = new Set(links[FORMAT_OF]!.map(({ link }) => link.sourceId));
-  const both = (links[TAG_OF] ?? []).filter(({ link }) => inFormat.has(link.sourceId));
-  return rows - both.length;
+  const ids = new Set<number>();
+  for (const group of Object.values(links)) {
+    for (const { link, direction } of group) {
+      ids.add(direction === 'outgoing' ? link.targetId : link.sourceId);
+    }
+  }
+  return ids.size;
 }
