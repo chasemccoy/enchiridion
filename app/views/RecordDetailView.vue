@@ -26,6 +26,7 @@
       @deleteLink="handleDeleteLink"
       @updatePredicate="handleUpdatePredicate"
       @deleteRecord="handleDeleteRecord"
+      @deleteHighlight="handleDeleteHighlight"
       @paste="handlePaste"
     />
   </template>
@@ -295,6 +296,24 @@ function handleUpdatePredicate({ link, predicate }: { link: LinkSelect; predicat
     { ...link, predicate: predicate.slug as PredicateSlug },
     { onError: (error) => showLinkError('Couldn’t change the link', error) },
   );
+}
+
+// A highlight is its own record, deleted from its source's page, which stays open.
+function handleDeleteHighlight(id: DbId) {
+  deleteRecordMutation(id, {
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['get-record-links'] });
+      queryClient.invalidateQueries({ queryKey: ['get-similar-records'] });
+      toast.add({ title: 'Highlight deleted', color: 'success' });
+    },
+    onError: (error) =>
+      toast.add({
+        title: 'Couldn’t delete the highlight',
+        description: error.message.slice(0, 250),
+        color: 'error',
+        icon: 'i-lucide-circle-alert',
+      }),
+  });
 }
 
 // Media first, then the record, as the iOS app does: deleting the record first would drop its media rows and leave

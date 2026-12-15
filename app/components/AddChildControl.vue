@@ -11,10 +11,10 @@
         name="i-lucide-plus"
         class="AddChildControl__rowIcon"
       />
-      <span class="AddChildControl__rowLabel">Add child record</span>
+      <span class="AddChildControl__rowLabel">Add highlight</span>
     </button>
 
-    <!-- Expanded panel: write a new quote -->
+    <!-- Expanded panel: write a new highlight -->
     <div
       v-else
       class="AddChildControl__panel"
@@ -28,12 +28,6 @@
         @keydown="onKeydown"
       />
       <div class="AddChildControl__foot">
-        <UTabs
-          v-model="predicate"
-          size="sm"
-          :items="PREDICATES"
-          :content="false"
-        />
         <div class="AddChildControl__actions">
           <UButton
             color="neutral"
@@ -47,7 +41,7 @@
             variant="ghost"
             size="sm"
             icon="i-lucide-plus"
-            label="Add record"
+            label="Add highlight"
             :loading="isSaving"
             :disabled="!draft.trim() || isSaving"
             @click="addQuote"
@@ -64,17 +58,7 @@ import useRecord from '@app/composables/useRecord';
 import useLink from '@app/composables/useLink';
 import { slugify } from '@shared/lib/formatting';
 import type { DbId } from '@shared/types/api';
-import type { PredicateSlug } from '@shared/types';
-
-/** Containment predicates a child can be attached with, child → parent. */
-type ChildPredicate = Extract<PredicateSlug, 'quotes' | 'contained_by'>;
-
 const { parentId } = defineProps<{ parentId: DbId }>();
-
-const PREDICATES = [
-  { value: 'quotes' as const, label: 'Quote', icon: 'i-lucide-quote' },
-  { value: 'contained_by' as const, label: 'Part', icon: 'i-lucide-indent-increase' },
-];
 
 const toast = useToast();
 const { upsertRecord } = useRecord();
@@ -84,7 +68,6 @@ const { mutate: upsertLinkMutation } = upsertLink();
 
 const open = ref(false);
 const draft = ref('');
-const predicate = ref<ChildPredicate>('quotes');
 const isSaving = ref(false);
 const inputEl = ref<HTMLTextAreaElement | null>(null);
 
@@ -111,20 +94,19 @@ function onKeydown(event: KeyboardEvent) {
   }
 }
 
-// A child quote is an untitled artifact whose content is the passage. Build a
+// A highlight is an untitled artifact whose content is the passage. Build a
 // readable, unique slug from the passage (records.slug is NOT NULL + unique).
 function makeSlug(content: string): string {
   const base = slugify(content).split('-').filter(Boolean).slice(0, 8).join('-');
   const suffix = (globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2))
     .replace(/-/g, '')
     .slice(0, 8);
-  return `${base || 'quote'}-${suffix}`;
+  return `${base || 'highlight'}-${suffix}`;
 }
 
 function addQuote() {
   const content = draft.value.trim();
   if (!content || isSaving.value) return;
-  const childPredicate = predicate.value;
   isSaving.value = true;
 
   upsertRecordMutation(
@@ -141,7 +123,7 @@ function addQuote() {
         // Link the new record as a child: child → parent, so the current
         // record is the link target (an incoming containment edge).
         upsertLinkMutation(
-          { sourceId: record.id, targetId: parentId, predicate: childPredicate },
+          { sourceId: record.id, targetId: parentId, predicate: 'contained_by' },
           {
             onSuccess: () => {
               isSaving.value = false;
@@ -160,7 +142,7 @@ function addQuote() {
 function fail() {
   isSaving.value = false;
   toast.add({
-    title: 'Could not add child',
+    title: 'Couldn’t add the highlight',
     description: 'Something went wrong saving the record or link.',
     color: 'error',
   });

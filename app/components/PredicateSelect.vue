@@ -25,12 +25,19 @@
 
 <script setup lang="ts">
 import { existingLinkChoices, type LinkDirection } from '@app/utils/linkChoices';
-import { getPredicate, type Predicate, type PredicateSlug, type RecordType } from '@shared/types';
+import {
+  getPredicate,
+  isPredicateType,
+  type Predicate,
+  type PredicateSlug,
+  type RecordType,
+} from '@shared/types';
 import { computed } from 'vue';
 
 const emit = defineEmits<{
   'select:predicate': [Predicate];
   'delete:link': [];
+  'delete:record': [];
 }>();
 
 const {
@@ -54,6 +61,12 @@ const options = computed(() =>
 
 const label = computed(() => options.value.current.label);
 
+// A highlight (a record contained by the one whose page this is) is deleted outright: removing just
+// the link would leave it in the library with no source.
+const isHighlight = computed(
+  () => linkDirection === 'incoming' && isPredicateType(predicate, 'containment'),
+);
+
 // A list with one entry is the link's own type, with nothing to switch to (a highlight's), so
 // the menu is just Delete.
 const typeItems = computed(() =>
@@ -75,11 +88,12 @@ const menuItems = computed(() => [
   ...(typeItems.value.length ? [typeItems.value] : []),
   [
     {
-      label: 'Delete',
+      label: isHighlight.value ? 'Delete highlight' : 'Delete',
       icon: 'i-lucide-trash',
       color: 'error' as const,
       onSelect() {
-        emit('delete:link');
+        if (isHighlight.value) emit('delete:record');
+        else emit('delete:link');
       },
     },
   ],

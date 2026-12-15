@@ -94,6 +94,7 @@
         :linkedType="record.type"
         @select:predicate="handleSelectPredicate"
         @delete:link="handleDeleteLink"
+        @delete:record="emit('deleteRecord')"
       />
     </div>
   </component>
@@ -126,6 +127,8 @@ const modelValue = defineModel<DbId>({ required: true });
 const emit = defineEmits<{
   updatePredicate: [Predicate];
   deleteLink: [];
+  /** Delete the linked record itself (a highlight, from its source's page). */
+  deleteRecord: [];
 }>();
 
 const {

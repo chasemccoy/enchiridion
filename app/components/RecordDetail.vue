@@ -141,6 +141,7 @@
             :showParent="false"
             @updatePredicate="(predicate) => handleUpdatePredicate({ link: child, predicate })"
             @deleteLink="() => handleDeleteLink({ linkId: child.id })"
+            @deleteRecord="emit('deleteHighlight', child.sourceId)"
           />
         </li>
       </ul>
@@ -257,6 +258,7 @@ const emit = defineEmits<{
   deleteLink: [{ linkId: DbId }];
   updatePredicate: [{ link: LinkSelect; predicate: Predicate }];
   deleteRecord: [DbId];
+  deleteHighlight: [DbId];
   paste: [ClipboardEvent];
 }>();
 
