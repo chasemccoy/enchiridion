@@ -141,10 +141,10 @@ const predicateCommandItems = computed(() => {
   ];
 });
 
-watch(isOpen, () => {
-  if (!isOpen.value) {
-    resetForm();
-  }
+// Start over each time it opens, not as it closes: the popover fades out, and resetting then
+// would flash the search step during the fade.
+watch(isOpen, (open) => {
+  if (open) resetForm();
 });
 
 function handleRecordSelect(item: CommandPaletteItem) {
@@ -171,7 +171,7 @@ function handlePredicateSelect(item: CommandPaletteItem) {
 
   emit('createLink', parseInt(selectedRecord.value.id), item.id as PredicateSlug);
 
-  resetForm();
+  isOpen.value = false;
 }
 
 function goBackToRecordSelection() {
@@ -180,7 +180,6 @@ function goBackToRecordSelection() {
 }
 
 function resetForm() {
-  isOpen.value = false;
   currentStep.value = 'record';
   searchQuery.value = '';
   selectedRecord.value = undefined;
