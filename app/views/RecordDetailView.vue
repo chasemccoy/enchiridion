@@ -271,8 +271,19 @@ function handleMediaDelete({ mediaId }: { mediaId?: number }) {
   deleteMediaMutation(mediaId);
 }
 
+function showLinkError(title: string, error: Error) {
+  toast.add({
+    title,
+    description: error.message.slice(0, 250),
+    color: 'error',
+    icon: 'i-lucide-circle-alert',
+  });
+}
+
 function handleCreateLink({ link }: { link: LinkInsert }) {
-  upsertLinkMutation(link);
+  upsertLinkMutation(link, {
+    onError: (error) => showLinkError('Couldn’t add the link', error),
+  });
 }
 
 function handleDeleteLink({ linkId }: { linkId: DbId }) {
@@ -280,10 +291,10 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 }
 
 function handleUpdatePredicate({ link, predicate }: { link: LinkSelect; predicate: Predicate }) {
-  upsertLinkMutation({
-    ...link,
-    predicate: predicate.slug as PredicateSlug,
-  });
+  upsertLinkMutation(
+    { ...link, predicate: predicate.slug as PredicateSlug },
+    { onError: (error) => showLinkError('Couldn’t change the link', error) },
+  );
 }
 
 // Media first, then the record, as the iOS app does: deleting the record first would drop its media rows and leave

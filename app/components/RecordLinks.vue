@@ -35,6 +35,7 @@
             :truncate="truncate"
             :predicate="linkData.link.predicate"
             :linkDirection="linkData.direction"
+            :viewedType="currentRecordType"
             :includeChildren="includeChildren"
             @updatePredicate="
               (predicate) =>
@@ -60,6 +61,8 @@
         variant="ghost"
         size="sm"
         :sourceRecordId="currentRecordId"
+        :sourceType="currentRecordType"
+        :sourceTitle="currentRecordTitle"
         @createLink="handleCreateLink"
       />
     </header>
@@ -92,6 +95,7 @@
               :truncate="truncate"
               :predicate="linkData.link.predicate"
               :linkDirection="linkData.direction"
+              :viewedType="currentRecordType"
               :includeChildren="includeChildren"
               @updatePredicate="
                 (predicate) =>
@@ -114,7 +118,7 @@ import type { FindAllRelatedRecordsAPIResponse } from '@db/queries/related-recor
 import { capitalize } from '@shared/lib/formatting';
 import type { LinkSelect } from '@db/schema';
 import type { DbId } from '@shared/types/api';
-import type { Predicate, PredicateSlug } from '@shared/types';
+import type { Predicate, PredicateSlug, RecordType } from '@shared/types';
 import useRecordLinks from '@app/composables/useRecordLinks';
 import type { LinkWithDirection, VirtualLink } from '@app/composables/useRecordLinks';
 import useRecords from '@app/composables/useRecords';
@@ -131,6 +135,8 @@ const {
   links,
   relatedRecords,
   currentRecordId,
+  currentRecordType,
+  currentRecordTitle,
   conceptTitle,
   truncate,
   includeChildren = false,
@@ -140,6 +146,8 @@ const {
   links?: LinksForRecordAPIResponse;
   relatedRecords?: FindAllRelatedRecordsAPIResponse;
   currentRecordId?: number;
+  currentRecordType: RecordType;
+  currentRecordTitle?: string | null;
   /** Cards variant only: the concept's name, for its sections when it's used as a format. */
   conceptTitle?: string | null;
   truncate?: boolean;

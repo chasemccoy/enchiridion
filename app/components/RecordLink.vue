@@ -87,9 +87,11 @@
 
     <div class="RecordLink__actions">
       <PredicateSelect
-        v-if="localPredicateSlug"
-        v-model="localPredicateSlug"
+        v-if="predicate && viewedType"
+        :predicate="predicate"
         :linkDirection="linkDirection"
+        :viewedType="viewedType"
+        :linkedType="record.type"
         @select:predicate="handleSelectPredicate"
         @delete:link="handleDeleteLink"
       />
@@ -105,10 +107,15 @@ import ParentRefChip from '@app/components/ParentRefChip.vue';
 import PredicateSelect from '@app/components/PredicateSelect.vue';
 import useRecord from '@app/composables/useRecord';
 import type { ListRecordsAPIResponse } from '@db/queries/records';
-import { isPredicateType, type Predicate, type PredicateSlug } from '@shared/types';
+import {
+  isPredicateType,
+  type Predicate,
+  type PredicateSlug,
+  type RecordType,
+} from '@shared/types';
 import type { DbId } from '@shared/types/api';
 import slugify from 'slugify';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
 
 /** Card data a parent can pass in to spare this row its own /record/:id fetch. */
@@ -123,6 +130,7 @@ const emit = defineEmits<{
 
 const {
   predicate,
+  viewedType,
   linkDirection = 'outgoing',
   truncate = true,
   includeChildren = false,
@@ -131,6 +139,8 @@ const {
   preloaded,
 } = defineProps<{
   predicate?: PredicateSlug;
+  /** The type of the record whose page this row is on. The gear menu needs it, with `predicate`. */
+  viewedType?: RecordType;
   linkDirection?: 'incoming' | 'outgoing';
   truncate?: boolean;
   includeChildren?: boolean;
@@ -155,8 +165,6 @@ const {
    */
   preloaded?: PreloadedRecord;
 }>();
-
-const localPredicateSlug = ref<PredicateSlug | null>(predicate ?? null);
 
 const { getRecord, getRecordLinks } = useRecord();
 

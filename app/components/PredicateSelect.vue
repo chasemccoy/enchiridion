@@ -24,82 +24,58 @@
 </template>
 
 <script setup lang="ts">
-import {
-  getPredicateSafe,
-  canonicalPredicates,
-  getInverse,
-  type Predicate,
-  type PredicateSlug,
-} from '@shared/types';
-import { capitalize } from '@shared/lib/formatting';
+import { existingLinkChoices, type LinkDirection } from '@app/utils/linkChoices';
+import { getPredicate, type Predicate, type PredicateSlug, type RecordType } from '@shared/types';
 import { computed } from 'vue';
-
-const modelValue = defineModel<PredicateSlug>({ default: 'related_to' });
 
 const emit = defineEmits<{
   'select:predicate': [Predicate];
   'delete:link': [];
 }>();
 
-const { linkDirection = 'outgoing' } = defineProps<{
-  linkDirection?: 'incoming' | 'outgoing';
+const {
+  predicate,
+  linkDirection = 'outgoing',
+  viewedType,
+  linkedType,
+} = defineProps<{
+  /** The link's type as stored. The check mark follows this, so it only moves once a change is saved. */
+  predicate: PredicateSlug;
+  linkDirection?: LinkDirection;
+  /** The type of the record whose page this is. */
+  viewedType: RecordType;
+  /** The type of the record at the other end. */
+  linkedType: RecordType;
 }>();
 
-const menuItems = computed(() => {
-  const predicateItems = canonicalPredicates.map((p) => {
-    let label = capitalize(p.name);
+const options = computed(() =>
+  existingLinkChoices({ predicate, direction: linkDirection }, viewedType, linkedType),
+);
 
-    if (linkDirection === 'incoming') {
-      const inverse = getInverse(p.slug as PredicateSlug);
-      label = capitalize(inverse.name);
-    }
+const label = computed(() => options.value.current.label);
 
-    return {
-      label,
-      type: 'checkbox' as const,
-      checked: modelValue.value === p.slug,
-      onUpdateChecked(checked: boolean) {
-        if (checked && p.slug !== modelValue.value) {
-          modelValue.value = p.slug as PredicateSlug;
-          emit('select:predicate', p);
-        }
+const menuItems = computed(() => [
+  options.value.choices.map((choice) => ({
+    label: choice.label,
+    type: 'checkbox' as const,
+    checked: choice.predicate === predicate,
+    onUpdateChecked(checked: boolean) {
+      if (checked && choice.predicate !== predicate) {
+        emit('select:predicate', getPredicate(choice.predicate));
+      }
+    },
+  })),
+  [
+    {
+      label: 'Delete',
+      icon: 'i-lucide-trash',
+      color: 'error' as const,
+      onSelect() {
+        emit('delete:link');
       },
-    };
-  });
-
-  return [
-    predicateItems,
-    [
-      {
-        label: 'Delete',
-        icon: 'i-lucide-trash',
-        color: 'error',
-        onSelect() {
-          emit('delete:link');
-        },
-      },
-    ],
-  ];
-});
-
-const selectedPredicate = computed(() => {
-  return getPredicateSafe(modelValue.value) ?? null;
-});
-
-const selectedInverse = computed(() => {
-  if (!selectedPredicate.value) return null;
-  return getInverse(selectedPredicate.value.slug as PredicateSlug);
-});
-
-const label = computed(() => {
-  let name = selectedPredicate.value?.name;
-
-  if (linkDirection === 'incoming') {
-    name = selectedInverse.value?.name;
-  }
-
-  return name ? capitalize(name) : 'Predicates';
-});
+    },
+  ],
+]);
 </script>
 
 <style scoped>

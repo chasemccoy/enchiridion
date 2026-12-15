@@ -38,7 +38,11 @@
     />
 
     <div class="AddRecordForm__actions">
-      <RelationshipSelect @createLink="handleCreateLink" />
+      <RelationshipSelect
+        :sourceType="recordType"
+        :sourceTitle="modelValue.title"
+        @createLink="handleCreateLink"
+      />
 
       <FileUploadButton @fileUpload="handleFileUpload" />
 
@@ -58,6 +62,7 @@
           <RecordLink
             :modelValue="link.targetId"
             :predicate="link.predicate"
+            :viewedType="recordType"
             @updatePredicate="(predicate) => handleUpdatePredicate(link, predicate)"
             @deleteLink="() => handleDeleteLink(link.targetId)"
           />
@@ -114,6 +119,9 @@ const content = nullableStringField(modelValue, 'content');
 const summary = nullableStringField(modelValue, 'summary');
 const url = nullableStringField(modelValue, 'url');
 const notes = nullableStringField(modelValue, 'notes');
+
+// A new record is an artifact until you say otherwise, which is also the column's default.
+const recordType = computed(() => modelValue.value.type ?? 'artifact');
 
 const formRef = useTemplateRef('formRef');
 

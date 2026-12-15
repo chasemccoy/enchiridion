@@ -50,14 +50,9 @@
 
       <UCommandPalette
         v-else-if="currentStep === 'predicate'"
-        v-model:searchTerm="predicateQuery"
-        placeholder="Select a relationship type..."
-        size="sm"
+        class="RelationshipSelect__choices"
+        :input="false"
         :groups="predicateCommandItems"
-        :ui="{ input: '[&>input]:h-8 [&>input]:text-xs' }"
-        :fuse="{
-          resultLimit: 100,
-        }"
         @update:modelValue="handlePredicateSelect"
       />
     </template>
@@ -66,17 +61,18 @@
 
 <script setup lang="ts">
 import useSearch from '@app/composables/useSearch';
-import { canonicalPredicates, type PredicateSlug } from '@shared/types';
-import { capitalize } from '@shared/lib/formatting';
+import { newLinkChoices } from '@app/utils/linkChoices';
+import type { PredicateSlug, RecordType } from '@shared/types';
 import type { DbId } from '@shared/types/api';
 import type { ButtonProps, CommandPaletteItem } from '@nuxt/ui';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { getIconForRecordType } from '@app/utils';
 
 type SearchResultItem = {
   label?: string;
   icon: string | object;
   id: string;
+  recordType: RecordType;
 };
 
 const emit = defineEmits<{
@@ -85,10 +81,15 @@ const emit = defineEmits<{
 
 const {
   sourceRecordId,
+  sourceType,
+  sourceTitle,
   variant = 'subtle',
   size = 'sm',
 } = defineProps<{
   sourceRecordId?: DbId;
+  /** The record the link is being added from: its type and name decide the choices and their wording. */
+  sourceType: RecordType;
+  sourceTitle?: string | null;
   variant?: ButtonProps['variant'];
   size?: ButtonProps['size'];
 }>();
@@ -96,7 +97,6 @@ const {
 const isOpen = ref(false);
 const currentStep = ref<'record' | 'predicate'>('record');
 const searchQuery = ref('');
-const predicateQuery = ref('');
 const selectedRecord = ref<SearchResultItem>();
 
 // Always enabled so the popover shows recent records on open instead of
@@ -113,6 +113,7 @@ const commandItems = computed(() => {
       id: record.id.toString(),
       label: record.title || record.content || record.slug,
       icon: getIconForRecordType(record.type),
+      recordType: record.type,
       suffix: record.summary || record.content || undefined,
     }));
 
@@ -125,11 +126,12 @@ const commandItems = computed(() => {
 });
 
 const predicateCommandItems = computed(() => {
-  const items = canonicalPredicates.map((p) => ({
-    id: p.slug,
-    label: capitalize(p.name),
-    suffix: capitalize(p.type),
-  }));
+  if (!selectedRecord.value) return [];
+
+  const items = newLinkChoices(
+    { type: sourceType, title: sourceTitle },
+    selectedRecord.value.recordType,
+  ).map(({ predicate, label, hint }) => ({ id: predicate, label, description: hint }));
 
   return [
     {
@@ -152,10 +154,16 @@ function handleRecordSelect(item: CommandPaletteItem) {
     id: item.id,
     label: item.label,
     icon: item.icon || 'i-lucide-circle',
+    recordType: item.recordType,
   };
 
-  predicateQuery.value = '';
   currentStep.value = 'predicate';
+
+  // The search field that had focus is gone, and this list has none: focus the list itself, so the
+  // arrow keys and Enter still work.
+  void nextTick(() =>
+    document.querySelector<HTMLElement>('.RelationshipSelect__choices [role="listbox"]')?.focus(),
+  );
 }
 
 function handlePredicateSelect(item: CommandPaletteItem) {
@@ -175,7 +183,6 @@ function resetForm() {
   isOpen.value = false;
   currentStep.value = 'record';
   searchQuery.value = '';
-  predicateQuery.value = '';
   selectedRecord.value = undefined;
 }
 </script>

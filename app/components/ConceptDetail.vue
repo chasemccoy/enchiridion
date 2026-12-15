@@ -22,6 +22,8 @@
           <div class="ConceptDetail__actions">
             <RelationshipSelect
               :sourceRecordId="modelValue.id"
+              :sourceType="modelValue.type"
+              :sourceTitle="modelValue.title"
               @createLink="handleCreateLink"
             />
           </div>
@@ -74,6 +76,7 @@
       :links="links"
       :relatedRecords="relatedRecords"
       :currentRecordId="modelValue?.id"
+      :currentRecordType="modelValue.type"
       :conceptTitle="modelValue?.title"
       :truncate="false"
       :isMultiColumn="false"
