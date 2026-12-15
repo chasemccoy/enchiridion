@@ -54,17 +54,25 @@ const options = computed(() =>
 
 const label = computed(() => options.value.current.label);
 
+// A list with one entry is the link's own type, with nothing to switch to (a highlight's), so
+// the menu is just Delete.
+const typeItems = computed(() =>
+  options.value.choices.length < 2
+    ? []
+    : options.value.choices.map((choice) => ({
+        label: choice.label,
+        type: 'checkbox' as const,
+        checked: choice.predicate === predicate,
+        onUpdateChecked(checked: boolean) {
+          if (checked && choice.predicate !== predicate) {
+            emit('select:predicate', getPredicate(choice.predicate));
+          }
+        },
+      })),
+);
+
 const menuItems = computed(() => [
-  options.value.choices.map((choice) => ({
-    label: choice.label,
-    type: 'checkbox' as const,
-    checked: choice.predicate === predicate,
-    onUpdateChecked(checked: boolean) {
-      if (checked && choice.predicate !== predicate) {
-        emit('select:predicate', getPredicate(choice.predicate));
-      }
-    },
-  })),
+  ...(typeItems.value.length ? [typeItems.value] : []),
   [
     {
       label: 'Delete',
