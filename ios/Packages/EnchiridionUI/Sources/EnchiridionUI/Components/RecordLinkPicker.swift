@@ -129,26 +129,38 @@ struct PendingLinks: View {
 }
 
 /// "Add link", step one: search for the record to link to. Results come from hybrid search as you type; picking one
-/// pushes \`LinkPredicatePicker\`.
+/// pushes `LinkPredicatePicker`. The field is the screen's own, pinned under the title and focused on arrival: the
+/// system search bar, in a sheet, takes the navigation bar over and adds a second close button.
 struct RecordLinkSearch: View {
     let search: RecordSearchModel
     @Binding var path: [LinkPickerStep]
+    @FocusState private var focused: Bool
 
     var body: some View {
         @Bindable var search = search
         List {
             ForEach(search.results) { row in
                 Button {
+                    focused = false
                     path.append(.predicate(row))
                 } label: {
-                    LinkTargetRow(title: row.title, slug: row.slug, type: row.type)
+                    LinkTargetRow(title: row.title, slug: row.slug, type: row.type, content: row.content)
                 }
-                .listRowBackground(Palette.surface.view)
+                .listRowBackground(Palette.page.view)
+                .listRowSeparatorTint(Palette.border.color)
             }
         }
-        .groupedList()
+        .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .dismissesKeyboardInteractively()
         .background(Palette.page)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            LinkSearchField(text: $search.query, prompt: "Search for a record to link")
+                .focused($focused)
+                .padding(.horizontal, Space.margin)
+                .padding(.vertical, Space.metaGap)
+                .background(Palette.page)
+        }
         .overlay {
             if search.results.isEmpty {
                 Group {
@@ -165,9 +177,42 @@ struct RecordLinkSearch: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .alwaysVisibleSearch(text: $search.query, prompt: "Search for a record to link")
+        .onAppear { focused = true }
         .navigationTitle("Add link")
         .inlineNavigationTitle()
+    }
+}
+
+/// A rounded search field: the magnifying glass, the text, and a clear button while there's text.
+private struct LinkSearchField: View {
+    @Binding var text: String
+    let prompt: String
+
+    var body: some View {
+        HStack(spacing: Space.metaGap) {
+            Image(systemName: Symbol.search)
+                .foregroundStyle(Palette.textDimmed)
+                .accessibilityHidden(true)
+            TextField(prompt, text: $text, prompt: Text(verbatim: prompt).foregroundStyle(Palette.textDimmed))
+                .textFieldStyle(.plain)
+                .foregroundStyle(Palette.text)
+                .autocorrectionDisabled()
+                .submitLabel(.search)
+            if !text.isEmpty {
+                Button {
+                    text = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(Palette.textDimmed)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Clear search")
+            }
+        }
+        .font(Typography.linkTitle)
+        .padding(.horizontal, Space.cardPadding)
+        .frame(minHeight: Metrics.prominentButtonHeight - 8)
+        .background(Palette.elevated, in: Radius.shape(Radius.button))
     }
 }
 
@@ -217,27 +262,38 @@ struct LinkPredicatePicker: View {
     }
 }
 
-/// A record in a pick list: its type's symbol, then its title (else its slug).
+/// A record in a pick list: its type's symbol, then its title, else the start of its text (a highlight), else its
+/// slug.
 struct LinkTargetRow: View {
     let title: String?
     let slug: String
     let type: RecordType
+    var content: String? = nil
 
     var body: some View {
+        let name = title.nonBlank ?? excerpt ?? slug
         HStack(spacing: Space.metaGap) {
             Image(systemName: type.symbolName)
                 .font(Typography.count)
                 .foregroundStyle(Palette.textDimmed)
                 .frame(width: 20)
                 .accessibilityHidden(true)
-            Text(verbatim: title.nonBlank ?? slug)
-                .font(Typography.linkTitle)
+            Text(verbatim: name)
+                .font(title.nonBlank == nil && excerpt != nil ? Typography.cardBody : Typography.linkTitle)
                 .foregroundStyle(Palette.text)
                 .lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: "\(title.nonBlank ?? slug), \(type.displayName)"))
+        .accessibilityLabel(Text(verbatim: "\(name), \(type.displayName)"))
+    }
+
+    /// The content's first line, Markdown quote and emphasis marks left out.
+    private var excerpt: String? {
+        content?.split(whereSeparator: \.isNewline)
+            .lazy
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "> *_").union(.whitespaces)) }
+            .first { !$0.isEmpty }
     }
 }
