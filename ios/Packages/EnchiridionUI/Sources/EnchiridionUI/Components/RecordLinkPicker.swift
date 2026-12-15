@@ -146,8 +146,7 @@ struct RecordLinkSearch: View {
                 } label: {
                     LinkTargetRow(title: row.title, slug: row.slug, type: row.type, content: row.content)
                 }
-                .listRowBackground(Palette.page.view)
-                .listRowSeparatorTint(Palette.border.color)
+                .pickListRow()
             }
         }
         .listStyle(.plain)
@@ -225,40 +224,56 @@ struct LinkPredicatePicker: View {
 
     var body: some View {
         List {
-            Section {
-                LinkTargetRow(title: target.title, slug: target.slug, type: target.type)
-                    .listRowBackground(Palette.surface.view)
-            } header: {
-                Text("Linking to")
-            }
-            Section {
-                ForEach(LinkChoices.new(viewedType: from.type, viewedTitle: from.title, linkedType: target.type)) {
-                    choice in
-                    Button {
-                        choose(choice.predicate)
-                    } label: {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: choice.label)
-                                .font(Typography.linkTitle)
-                                .foregroundStyle(Palette.text)
-                            if let hint = choice.hint {
-                                Text(verbatim: hint)
-                                    .font(Typography.note)
-                                    .foregroundStyle(Palette.textMuted)
-                            }
+            ForEach(LinkChoices.new(viewedType: from.type, viewedTitle: from.title, linkedType: target.type)) {
+                choice in
+                Button {
+                    choose(choice.predicate)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(verbatim: choice.label)
+                            .font(Typography.linkTitle)
+                            .foregroundStyle(Palette.text)
+                        if let hint = choice.hint {
+                            Text(verbatim: hint)
+                                .font(Typography.note)
+                                .foregroundStyle(Palette.textMuted)
                         }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
                     }
-                    .listRowBackground(Palette.surface.view)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
+                .pickListRow()
             }
         }
-        .groupedList()
+        .listStyle(.plain)
         .scrollContentBackground(.hidden)
         .background(Palette.page)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: Space.iconGap) {
+                Text("Linking to")
+                    .font(Typography.metadataLabel)
+                    .foregroundStyle(Palette.textMuted)
+                LinkTargetRow(title: target.title, slug: target.slug, type: target.type, content: target.content)
+            }
+            .padding(.horizontal, Space.margin)
+            .padding(.top, Space.metaGap)
+            .padding(.bottom, Space.detailGap)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.page)
+        }
         .navigationTitle("How is it linked?")
         .inlineNavigationTitle()
+    }
+}
+
+extension View {
+    /// A row of the Add link lists: on the page, on the same margin as the search field and header above it.
+    fileprivate func pickListRow() -> some View {
+        listRowBackground(Palette.page.view)
+            .listRowSeparatorTint(Palette.border.color)
+            .listRowInsets(EdgeInsets(top: Space.cardPadding, leading: Space.margin, bottom: Space.cardPadding,
+                                      trailing: Space.margin))
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
     }
 }
 
