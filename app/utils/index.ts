@@ -3,6 +3,7 @@ import type { EnrichedQuotedTweet, EnrichedTweet } from '@integrations/twitter/u
 import { recordTypeEnum, type RecordType } from '@shared/types';
 import type { PartialMediaInsert } from '@app/views/AddRecordView.vue';
 import { type IntegrationType } from '@db/schema';
+import { parseYouTubeUrl } from '@shared/lib/youtube';
 
 /** Type guard for a record type read from an untyped source (e.g. a URL query). */
 export const isRecordType = (value: unknown): value is RecordType =>
@@ -18,9 +19,9 @@ export function stripScore<T extends { score: number }>(row: T): Omit<T, 'score'
   return copy as Omit<T, 'score'>;
 }
 
-/** True when a record has at least one attached media item. */
-export const hasMedia = (record: { media?: unknown }): boolean =>
-  Array.isArray(record.media) && record.media.length > 0;
+/** True when a record has something to look at: attached media, or a link to a YouTube video. */
+export const hasMedia = (record: { media?: unknown; url?: string | null }): boolean =>
+  (Array.isArray(record.media) && record.media.length > 0) || parseYouTubeUrl(record.url) !== null;
 
 /**
  * Structural ref-like — matches Ref<T>, ModelRef<T>, and WritableComputedRef<T>.
