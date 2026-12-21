@@ -153,6 +153,13 @@
       :parent-id="modelValue.id"
     />
 
+    <YouTubePlayer
+      v-if="youTubeVideo"
+      :key="youTubeVideo.id"
+      :video="youTubeVideo"
+      :title="modelValue.title"
+    />
+
     <AttachmentGallery
       v-if="modelValue.media && modelValue.media.length > 0"
       v-model="modelValue.media"
@@ -246,6 +253,8 @@ import TitleField from '@app/components/TitleField.vue';
 import EditableContent from '@app/components/EditableContent.vue';
 import RecordMetadataSheet from '@app/components/RecordMetadataSheet.vue';
 import LinkWithFavicon from '@app/components/LinkWithFavicon.vue';
+import YouTubePlayer from '@app/components/YouTubePlayer.vue';
+import { parseYouTubeUrl } from '@shared/lib/youtube';
 import type { FindAllRelatedRecordsAPIResponse } from '@db/queries/related-records';
 import type { SimilarRecordsAPIResponse } from '@db/queries/similar-records';
 
@@ -272,6 +281,8 @@ const content = nullableStringField(modelValue, 'content');
 const summary = nullableStringField(modelValue, 'summary');
 const url = nullableStringField(modelValue, 'url');
 const notes = nullableStringField(modelValue, 'notes');
+
+const youTubeVideo = computed(() => parseYouTubeUrl(modelValue.value?.url));
 
 const capturedAt = computed(() => {
   if (!modelValue.value) return null;

@@ -256,7 +256,7 @@ const displayUrl = computed(() => {
 // now only gates the *live-URL* fallback — an archived copy is served from our
 // own origin, so it's always frameable regardless of host. Archiving one of
 // these is the way to get a preview at all.
-const BLOCKED_HOSTS = ['readwise', 'github', 'twitter', 'notion', 'medium'];
+const BLOCKED_HOSTS = ['readwise', 'github', 'twitter', 'notion', 'medium', 'youtube', 'youtu.be'];
 
 const isSupportedUrl = computed(() => {
   let host: string;
