@@ -115,7 +115,7 @@ public struct RecordDetailScreen: View {
 
 /// The record as a ledger: one left edge for everything. A muted line of facts (needs curating, type, source, when
 /// it was saved, its number), the serif title, who made it and what it's from, the summary as a muted introduction,
-/// the note's bubble, the images, the content, then a two-column table of the link and the published date, and the
+/// the note's bubble, a YouTube link's player, the images, the content, then a two-column table of the link and the published date, and the
 /// linked and similar records as plain rows under their labels. No boxes: hairlines run margin to margin.
 private struct DetailContent: View {
     let detail: RecordDetail
@@ -153,6 +153,10 @@ private struct DetailContent: View {
                 NoteBubble(notes)
                     .textSelection(.enabled)
                     .padding(.top, Metrics.ledgerNoteGap)
+            }
+            if let video = YouTubeVideo(link: record.url) {
+                YouTubePlayer(video: video)
+                    .padding(.top, Space.detailGap)
             }
             DetailImages(media: detail.media)
                 .padding(.top, detail.media.contains(where: \.isImage) ? Space.detailGap : 0)

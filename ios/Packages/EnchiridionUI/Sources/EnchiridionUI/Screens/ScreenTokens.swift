@@ -88,6 +88,8 @@ extension Metrics {
     static let wideDetail: CGFloat = 520
     /// The tallest a detail image gets before it is scaled down to fit.
     static let detailImageMaxHeight: CGFloat = 420
+    /// A YouTube Short's player, as the web's.
+    static let shortVideoWidth: CGFloat = 320
     /// The share card's preview icon square, and its widest the card gets on iPad.
     static let sharePreviewIcon: CGFloat = 36
     static let shareCardWidth: CGFloat = 560

@@ -4,7 +4,8 @@ import SwiftUI
 
 /// A record in the list as a plain iOS row: edge to edge, the list's hairlines between rows, and inside it the web
 /// card's slots, 6 pt apart, each only when there is something to show. Top to bottom: the record a search hit sits
-/// in (a book for a highlight), the title (semibold, two lines), the first image (150 pt, full width), the newest highlight
+/// in (a book for a highlight), the title (semibold, two lines), the first image, else a YouTube link's
+/// thumbnail (150 pt, full width), the newest highlight
 /// as a quote, else the summary, else the content as plain text (three lines), a muted line of who or where, when, the type unless an artifact, the
 /// highlight count and `#tags`, and the note's bubble. An untitled record leads with its content.
 ///
@@ -46,6 +47,8 @@ public struct RecordRow: View {
             }
             if let media = record.media.first(where: \.isImage), let url = media.resolvedURL(server: serverURL) {
                 RowImage(url: url, altText: media.altText)
+            } else if let video = YouTubeVideo(link: record.url) {
+                RowVideoThumbnail(video: video)
             }
             if let highlight {
                 Text(verbatim: Self.oneParagraph(highlight))
@@ -122,8 +125,9 @@ public struct RecordRow: View {
 /// A row's first image: 150 pt tall, full width, 9 pt radius, cropped to fill with the point a quarter of the way
 /// down kept in view (the web's `object-position: 50% 25%`), a hairline drawn over it, `elevated` while it loads.
 private struct RowImage: View {
-    let url: URL
+    let url: URL?
     let altText: String?
+    var focus = Metrics.cardImageFocus
 
     var body: some View {
         let shape = Radius.shape(Radius.image)
@@ -140,7 +144,7 @@ private struct RowImage: View {
                 // Aligns the image's focus point with the frame's: a filled image taller than the frame is shifted
                 // up by a quarter of the overflow; a wider one stays centered.
                 .alignmentGuide(VerticalAlignment.top) { dimensions in
-                    max(0, dimensions.height - Metrics.cardImageHeight) * Metrics.cardImageFocus.y
+                    max(0, dimensions.height - Metrics.cardImageHeight) * focus.y
                 }
             }
             .clipShape(shape)
@@ -149,6 +153,20 @@ private struct RowImage: View {
             .accessibilityElement()
             .accessibilityLabel(Text(verbatim: altText.nonBlank ?? ""))
             .accessibilityHidden(altText.nonBlank == nil)
+    }
+}
+
+/// A YouTube video's thumbnail in a row's image slot, centered, which also crops the black bars off the small size.
+private struct RowVideoThumbnail: View {
+    let video: YouTubeVideo
+    @State private var url: URL?
+
+    var body: some View {
+        RowImage(url: url, altText: nil, focus: .center)
+            .task(id: video.id) {
+                let best = await video.bestThumbnailURL()
+                if !Task.isCancelled { url = best }
+            }
     }
 }
 
