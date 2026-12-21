@@ -60,6 +60,13 @@
       />
     </div>
 
+    <div
+      v-else-if="youTubeVideo"
+      class="RecordCard__image RecordCard__image--video"
+    >
+      <YouTubeThumbnail :video="youTubeVideo" />
+    </div>
+
     <AttachmentGallery
       v-if="false"
       v-model="modelValue.media"
@@ -175,6 +182,8 @@ import ParentRefChip from '@app/components/ParentRefChip.vue';
 import { getIconForRecordType } from '@app/utils';
 import ChatBubble from '@app/components/ChatBubble.vue';
 import MarkdownRender from '@app/components/MarkdownRender.vue';
+import YouTubeThumbnail from '@app/components/YouTubeThumbnail.vue';
+import { parseYouTubeUrl } from '@shared/lib/youtube';
 
 const modelValue = defineModel<ListRecordsAPIResponse[number]>({ required: true });
 
@@ -204,6 +213,8 @@ const href = computed(() => {
 
   return `/${modelValue.value.slug}`;
 });
+
+const youTubeVideo = computed(() => parseYouTubeUrl(modelValue.value?.url));
 
 const outgoingLinks = computed(() => modelValue.value?.outgoingLinks ?? null);
 const incomingLinks = computed(() => modelValue.value?.incomingLinks ?? null);
@@ -454,6 +465,11 @@ const tags = computed(() => {
   object-fit: cover;
   object-position: 50% 25%;
   display: block;
+}
+
+/* Centered, which also crops the black bars off YouTube's 4:3 fallback. */
+.RecordCard__image--video img {
+  object-position: center;
 }
 
 /* Hairline overlay painted on top of the image — an inset box-shadow on the
