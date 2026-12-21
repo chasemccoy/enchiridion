@@ -418,6 +418,23 @@ function handleDeleteLink() {
   }
 }
 
+/* An untitled row starts with its text (a highlight) or its parent chip, right where the corner button
+ * sits. A float keeps just the first line clear of it; clamped text is a -webkit-box, which ignores
+ * floats, so that and the chip give up the width instead. */
+.RecordLink:has(.RecordLink__actions button) {
+  & > .RecordLink__summary--markdown:first-child::before {
+    content: '';
+    float: right;
+    width: 24px;
+    height: 1.15rem;
+  }
+
+  & > .RecordLink__summary--truncated:first-child,
+  & > .RecordLink__parent {
+    margin-right: 24px;
+  }
+}
+
 .RecordLink__notes {
   margin-top: 6px;
 }
