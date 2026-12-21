@@ -96,6 +96,22 @@
         @delete:link="handleDeleteLink"
         @delete:record="emit('deleteRecord')"
       />
+
+      <!-- An untitled row is itself a link, so the click mustn't reach it. -->
+      <UTooltip
+        v-else-if="connectable"
+        text="Connect"
+      >
+        <UButton
+          color="neutral"
+          variant="link"
+          icon="i-lucide-link"
+          size="sm"
+          class="RecordLink__connect"
+          :aria-label="`Connect ${title ?? 'this record'}`"
+          @click.stop.prevent="emit('connect')"
+        />
+      </UTooltip>
     </div>
   </component>
 </template>
@@ -129,6 +145,8 @@ const emit = defineEmits<{
   deleteLink: [];
   /** Delete the linked record itself (a highlight, from its source's page). */
   deleteRecord: [];
+  /** Link this record to the one being viewed. */
+  connect: [];
 }>();
 
 const {
@@ -140,6 +158,7 @@ const {
   showParent = true,
   layout = 'card',
   preloaded,
+  connectable = false,
 } = defineProps<{
   predicate?: PredicateSlug;
   /** The type of the record whose page this row is on. The gear menu needs it, with `predicate`. */
@@ -167,6 +186,8 @@ const {
    * links — so most rows fetch nothing at all.
    */
   preloaded?: PreloadedRecord;
+  /** Offer a one-click Connect in place of the gear menu (a suggestion that isn't linked yet). */
+  connectable?: boolean;
 }>();
 
 const { getRecord, getRecordLinks } = useRecord();
@@ -380,6 +401,20 @@ function handleDeleteLink() {
 @media (hover: none) {
   .RecordLink__actions {
     opacity: 1;
+  }
+}
+
+:deep(.RecordLink__connect) {
+  color: var(--ui-text-dimmed);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ui-text-highlighted);
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
   }
 }
 

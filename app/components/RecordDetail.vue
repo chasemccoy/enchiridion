@@ -220,6 +220,8 @@
           <RecordLink
             layout="row"
             :modelValue="entry.record.id"
+            connectable
+            @connect="emit('connectSimilar', entry.record)"
           />
         </li>
       </ul>
@@ -264,6 +266,7 @@ const emit = defineEmits<{
   fileUpload: [File];
   fileDelete: [{ mediaId?: number; url?: string }];
   createLink: [{ link: LinkInsert }];
+  connectSimilar: [SimilarRecordsAPIResponse[number]['record']];
   deleteLink: [{ linkId: DbId }];
   updatePredicate: [{ link: LinkSelect; predicate: Predicate }];
   deleteRecord: [DbId];

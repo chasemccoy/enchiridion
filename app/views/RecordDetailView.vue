@@ -23,6 +23,7 @@
       @fileUpload="handleFileUpload"
       @fileDelete="handleMediaDelete"
       @createLink="handleCreateLink"
+      @connectSimilar="handleConnectSimilar"
       @deleteLink="handleDeleteLink"
       @updatePredicate="handleUpdatePredicate"
       @deleteRecord="handleDeleteRecord"
@@ -287,6 +288,30 @@ function handleCreateLink({ link }: { link: LinkInsert }) {
   upsertLinkMutation(link, {
     onError: (error) => showLinkError('Couldn’t add the link', error),
   });
+}
+
+// One click, so it says where the row went and offers the way back. The gear under "Related to" changes the type.
+function handleConnectSimilar(similar: { id: DbId; title: string | null }) {
+  if (!recordId.value) return;
+  upsertLinkMutation(
+    { sourceId: recordId.value, targetId: similar.id, predicate: 'related_to' },
+    {
+      onSuccess: (link) =>
+        toast.add({
+          title: similar.title ? `Connected to “${similar.title}”` : 'Connected',
+          color: 'success',
+          actions: [
+            {
+              label: 'Undo',
+              color: 'neutral',
+              variant: 'outline',
+              onClick: () => handleDeleteLink({ linkId: link.id }),
+            },
+          ],
+        }),
+      onError: (error) => showLinkError('Couldn’t connect the record', error),
+    },
+  );
 }
 
 function handleDeleteLink({ linkId }: { linkId: DbId }) {
