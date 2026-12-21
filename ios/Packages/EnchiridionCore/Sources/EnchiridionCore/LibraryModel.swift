@@ -69,7 +69,7 @@ public final class LibraryModel {
         public func admits(_ record: ListRecord) -> Bool {
             if let type, record.type != type { return false }
             if needsCuration, record.isCurated { return false }
-            if hasMedia, record.media.isEmpty { return false }
+            if hasMedia, record.media.isEmpty, YouTubeVideo(link: record.url) == nil { return false }
             if hasHighlights, record.childCount == 0 { return false }
             return true
         }

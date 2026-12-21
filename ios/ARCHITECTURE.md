@@ -151,7 +151,7 @@ Tests use stub transports and a manual clock.
 **Index, filters and sort.** `LibraryModel` loads the whole index once, as the web does. `visibleRecords` applies the web IndexView's filters and sort (`LibraryModel.Filters`):
 - `type`: one type, or all;
 - `needsCuration`: hides curated records;
-- `hasMedia`: keeps records with any media attached;
+- `hasMedia`: keeps records with any media attached, or whose link is a YouTube video;
 - `hasHighlights`: keeps records with highlights (incoming containment links);
 - `sort`: newest (the index's own order), oldest, title A–Z (untitled last), or relevance (the search's ranking, offered only while searching). Nil means the default: relevance while searching, newest otherwise. Sorts are stable.
 

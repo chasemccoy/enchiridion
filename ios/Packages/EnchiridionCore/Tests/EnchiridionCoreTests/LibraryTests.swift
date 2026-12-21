@@ -75,9 +75,11 @@ struct FilterTests {
         #expect(LibraryModel.visible(rows, filters: .init(type: "unknown")).isEmpty)
     }
 
-    @Test func hasMediaKeepsRowsWithAnyMedia() {
-        let rows = [Fixture.row(1), Fixture.row(2, media: [Fixture.media(1, recordID: 2)]), Fixture.row(3)]
-        #expect(LibraryModel.visible(rows, filters: .init(hasMedia: true)).map(\.id) == [2])
+    @Test func hasMediaKeepsRowsWithAnyMediaOrAYouTubeVideo() {
+        let rows = [Fixture.row(1), Fixture.row(2, media: [Fixture.media(1, recordID: 2)]), Fixture.row(3),
+                    Fixture.row(4, url: "https://www.youtube.com/watch?v=F1sJW6nTP6E"),
+                    Fixture.row(5, url: "https://www.youtube.com/@somechannel")]
+        #expect(LibraryModel.visible(rows, filters: .init(hasMedia: true)).map(\.id) == [2, 4])
         #expect(LibraryModel.Filters(hasMedia: true).isActive)
         #expect(!LibraryModel.Filters(sort: .title).isActive)
     }
