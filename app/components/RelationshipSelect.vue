@@ -51,6 +51,7 @@
       <UCommandPalette
         v-else-if="currentStep === 'predicate'"
         class="RelationshipSelect__choices"
+        size="sm"
         :input="false"
         :groups="predicateCommandItems"
         @update:modelValue="handlePredicateSelect"
@@ -190,13 +191,13 @@ function resetForm() {
 .RelationshipSelect__header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 8px;
+  gap: 0.375rem;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--ui-border);
 }
 
 .RelationshipSelect__headerText {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--ui-text-highlighted);
   display: -webkit-box;
