@@ -150,7 +150,7 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 .ConceptDetail__header {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.25rem;
 }
 
 .ConceptDetail__titleBar {
