@@ -30,39 +30,15 @@
         </div>
       </div>
 
-      <div
-        v-if="true === null"
-        class="ConceptDetail__metadata"
-      >
-        <UFormField
-          aria-label="Summary"
-          size="xs"
-          class="ConceptDetail__summary"
-        >
-          <UTextarea
-            v-model.trim="summary"
-            size="lg"
-            placeholder="A brief summary of this record"
-            variant="none"
-            :rows="1"
-            autoresize
-          />
-        </UFormField>
-
-        <UFormField
-          aria-label="Notes"
-          size="xs"
-          class="ConceptDetail__notes"
-        >
-          <UTextarea
-            v-model="notes"
-            variant="none"
-            placeholder="Additional notes"
-            :rows="1"
-            autoresize
-          />
-        </UFormField>
-      </div>
+      <UTextarea
+        v-model.trim="summary"
+        class="ConceptDetail__summary"
+        aria-label="Summary"
+        placeholder="A short description"
+        variant="none"
+        :rows="1"
+        autoresize
+      />
     </div>
 
     <EditableContent
@@ -120,7 +96,6 @@ const { links, relatedRecords } = defineProps<{
 
 const content = nullableStringField(modelValue, 'content');
 const summary = nullableStringField(modelValue, 'summary');
-const notes = nullableStringField(modelValue, 'notes');
 
 // Single-word concept titles read better capitalised ("Blogging" vs "blogging");
 // multi-word titles are left as the user typed them so phrases like "communal
@@ -223,21 +198,15 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
   margin-inline: -10px;
 }
 
-.ConceptDetail__metadata {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.ConceptDetail__summary {
   width: 100%;
   max-width: 600px;
 }
 
-.ConceptDetail__summary,
-.ConceptDetail__notes {
-  text-align: center;
-}
-
-:deep(.ConceptDetail__summary textarea),
-:deep(.ConceptDetail__notes textarea) {
-  text-align: center;
+:deep(.ConceptDetail__summary textarea) {
+  padding-inline: 0;
+  font-size: 1rem;
+  color: var(--ui-text-muted);
+  resize: none;
 }
 </style>
