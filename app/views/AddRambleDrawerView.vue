@@ -13,7 +13,9 @@
           <h1
             class="AddRambleDrawerView__title"
             :class="{ 'AddRambleDrawerView__title--placeholder': !draft.title }"
-          >{{ draft.title || 'Untitled draft' }}</h1>
+          >
+            {{ draft.title || 'Untitled draft' }}
+          </h1>
           <UButton
             color="primary"
             size="sm"
@@ -21,7 +23,8 @@
             :loading="isSaving"
             :disabled="!canSave"
             @click="handleSave"
-          >Save</UButton>
+            >Save</UButton
+          >
         </header>
 
         <RambleComposer
@@ -49,8 +52,7 @@ import { useRouter } from 'vue-router';
 const modelValue = defineModel<boolean>('open', { required: true, default: false });
 const emit = defineEmits<{ close: [] }>();
 
-const placeholder =
-  'Type a title, drop in a link, tag concepts with #, reference records with @.';
+const placeholder = 'Type a title, drop in a link, tag concepts with #, reference records with @.';
 
 const composerRef = ref<InstanceType<typeof RambleComposer> | null>(null);
 const draft = ref<DraftRecord>(emptyDraft());

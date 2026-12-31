@@ -1,28 +1,23 @@
+import type { Component } from 'vue';
 import AddRecordView from '@app/views/AddRecordView.vue';
 import ArtifactsView from '@app/views/ArtifactsView.vue';
 import ConceptsView from '@app/views/ConceptsView.vue';
 import EntitiesView from '@app/views/EntitiesView.vue';
-import InboxView from '@app/views/InboxView.vue';
 import IndexView from '@app/views/IndexView.vue';
 import RambleView from '@app/views/RambleView.vue';
 import RecordDetailView from '@app/views/RecordDetailView.vue';
-import RecordTableView from '@app/views/RecordTableView.vue';
-import SearchView from '@app/views/SearchView.vue';
-import { createWebHistory, createRouter } from 'vue-router';
+import { createWebHistory, createRouter, type RouteRecordRaw } from 'vue-router';
 
 export enum RouteName {
   index = 'index',
-  inbox = 'inbox',
-  records = 'records',
   artifacts = 'artifacts',
   concepts = 'concepts',
   entities = 'entities',
-  search = 'search',
   add = 'add',
   ramble = 'ramble',
 }
 
-const routes = [
+const routes: RouteRecordRaw[] = [
   {
     path: '/',
     name: RouteName.index,
@@ -33,22 +28,6 @@ const routes = [
         component: RecordDetailView,
       },
     ],
-  },
-  {
-    path: '/inbox',
-    name: RouteName.inbox,
-    component: InboxView,
-    children: [
-      {
-        path: 'record/:slug',
-        component: RecordDetailView,
-      },
-    ],
-  },
-  {
-    path: '/records',
-    name: RouteName.records,
-    component: RecordTableView,
   },
   {
     path: '/artifacts',
@@ -66,11 +45,6 @@ const routes = [
     component: EntitiesView,
   },
   {
-    path: '/search',
-    name: RouteName.search,
-    component: SearchView,
-  },
-  {
     path: '/add',
     name: RouteName.add,
     component: AddRecordView,
@@ -79,6 +53,17 @@ const routes = [
     path: '/ramble',
     name: RouteName.ramble,
     component: RambleView,
+  },
+  {
+    // Design lab — scratch playground for layout exploration. Not for prod.
+    // Loaded via import.meta.glob rather than a direct dynamic import so
+    // TypeScript doesn't follow the reference: design-lab is untyped scratch
+    // space, excluded from type checking (tsconfig.app.json) and lint
+    // (eslint.config.js) so its experiments can't redden the real gates.
+    path: '/design-lab/:slug/:n?',
+    component: Object.values(
+      import.meta.glob<{ default: Component }>('./design-lab/LabRouter.vue'),
+    )[0]!,
   },
 ];
 

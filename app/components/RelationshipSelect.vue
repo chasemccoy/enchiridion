@@ -3,16 +3,16 @@
     v-model:open="isOpen"
     :content="{ align: 'start', sideOffset: 8 }"
     :ui="{
-      content: 'dark min-w-[300px] max-w-[600px] max-h-[50vh] overflow-y-auto',
+      content: 'dark min-w-[300px] max-w-[540px] max-h-[50vh] overflow-y-auto',
     }"
   >
     <UButton
       color="neutral"
-      variant="subtle"
-      icon="i-lucide-list-tree"
-      label="Add link"
       class="RelationshipSelect__button"
-      size="sm"
+      icon="i-lucide-plus"
+      label="Add link"
+      :variant="variant"
+      :size="size"
       :style="{ width: 'fit-content' }"
     />
 
@@ -38,8 +38,9 @@
         v-if="currentStep === 'record'"
         v-model:searchTerm="searchQuery"
         placeholder="Search for a record to link..."
+        size="sm"
         :groups="commandItems"
-        :ui="{ input: '[&>input]:h-8 [&>input]:text-sm', item: 'RelationshipSelect__item' }"
+        :ui="{ input: '[&>input]:h-8 [&>input]:text-xs', item: 'RelationshipSelect__item' }"
         :fuse="{
           resultLimit: 100,
           matchAllWhenSearchEmpty: false,
@@ -49,13 +50,10 @@
 
       <UCommandPalette
         v-else-if="currentStep === 'predicate'"
-        v-model:searchTerm="predicateQuery"
-        placeholder="Select a relationship type..."
+        class="RelationshipSelect__choices"
+        size="sm"
+        :input="false"
         :groups="predicateCommandItems"
-        :ui="{ input: '[&>input]:h-8 [&>input]:text-sm' }"
-        :fuse="{
-          resultLimit: 100,
-        }"
         @update:modelValue="handlePredicateSelect"
       />
     </template>
@@ -64,31 +62,42 @@
 
 <script setup lang="ts">
 import useSearch from '@app/composables/useSearch';
-import { canonicalPredicates, type PredicateSlug } from '@shared/types';
-import { capitalize } from '@shared/lib/formatting';
+import { newLinkChoices } from '@app/utils/linkChoices';
+import type { PredicateSlug, RecordType } from '@shared/types';
 import type { DbId } from '@shared/types/api';
-import type { CommandPaletteItem } from '@nuxt/ui';
-import { computed, ref, watch } from 'vue';
+import type { ButtonProps, CommandPaletteItem } from '@nuxt/ui';
+import { computed, nextTick, ref, watch } from 'vue';
 import { getIconForRecordType } from '@app/utils';
 
 type SearchResultItem = {
   label?: string;
   icon: string | object;
   id: string;
+  recordType: RecordType;
 };
 
 const emit = defineEmits<{
   createLink: [targetRecordId: DbId, predicate: PredicateSlug];
 }>();
 
-const { sourceRecordId } = defineProps<{
+const {
+  sourceRecordId,
+  sourceType,
+  sourceTitle,
+  variant = 'subtle',
+  size = 'sm',
+} = defineProps<{
   sourceRecordId?: DbId;
+  /** The record the link is being added from: its type and name decide the choices and their wording. */
+  sourceType: RecordType;
+  sourceTitle?: string | null;
+  variant?: ButtonProps['variant'];
+  size?: ButtonProps['size'];
 }>();
 
 const isOpen = ref(false);
 const currentStep = ref<'record' | 'predicate'>('record');
 const searchQuery = ref('');
-const predicateQuery = ref('');
 const selectedRecord = ref<SearchResultItem>();
 
 // Always enabled so the popover shows recent records on open instead of
@@ -105,6 +114,7 @@ const commandItems = computed(() => {
       id: record.id.toString(),
       label: record.title || record.content || record.slug,
       icon: getIconForRecordType(record.type),
+      recordType: record.type,
       suffix: record.summary || record.content || undefined,
     }));
 
@@ -117,11 +127,12 @@ const commandItems = computed(() => {
 });
 
 const predicateCommandItems = computed(() => {
-  const items = canonicalPredicates.map((p) => ({
-    id: p.slug,
-    label: capitalize(p.name),
-    suffix: capitalize(p.type),
-  }));
+  if (!selectedRecord.value) return [];
+
+  const items = newLinkChoices(
+    { type: sourceType, title: sourceTitle },
+    selectedRecord.value.recordType,
+  ).map(({ predicate, label, hint }) => ({ id: predicate, label, description: hint }));
 
   return [
     {
@@ -131,10 +142,10 @@ const predicateCommandItems = computed(() => {
   ];
 });
 
-watch(isOpen, () => {
-  if (!isOpen.value) {
-    resetForm();
-  }
+// Start over each time it opens, not as it closes: the popover fades out, and resetting then
+// would flash the search step during the fade.
+watch(isOpen, (open) => {
+  if (open) resetForm();
 });
 
 function handleRecordSelect(item: CommandPaletteItem) {
@@ -144,10 +155,16 @@ function handleRecordSelect(item: CommandPaletteItem) {
     id: item.id,
     label: item.label,
     icon: item.icon || 'i-lucide-circle',
+    recordType: item.recordType,
   };
 
-  predicateQuery.value = '';
   currentStep.value = 'predicate';
+
+  // The search field that had focus is gone, and this list has none: focus the list itself, so the
+  // arrow keys and Enter still work.
+  void nextTick(() =>
+    document.querySelector<HTMLElement>('.RelationshipSelect__choices [role="listbox"]')?.focus(),
+  );
 }
 
 function handlePredicateSelect(item: CommandPaletteItem) {
@@ -155,7 +172,7 @@ function handlePredicateSelect(item: CommandPaletteItem) {
 
   emit('createLink', parseInt(selectedRecord.value.id), item.id as PredicateSlug);
 
-  resetForm();
+  isOpen.value = false;
 }
 
 function goBackToRecordSelection() {
@@ -164,10 +181,8 @@ function goBackToRecordSelection() {
 }
 
 function resetForm() {
-  isOpen.value = false;
   currentStep.value = 'record';
   searchQuery.value = '';
-  predicateQuery.value = '';
   selectedRecord.value = undefined;
 }
 </script>
@@ -176,13 +191,13 @@ function resetForm() {
 .RelationshipSelect__header {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 8px;
+  gap: 0.375rem;
+  padding: 6px 8px;
   border-bottom: 1px solid var(--ui-border);
 }
 
 .RelationshipSelect__headerText {
-  font-size: 0.875rem;
+  font-size: 0.75rem;
   font-weight: 500;
   color: var(--ui-text-highlighted);
   display: -webkit-box;
@@ -217,8 +232,8 @@ function resetForm() {
 
 :deep(.RelationshipSelect__item) {
   & :deep(svg) {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
   }
 }
 </style>

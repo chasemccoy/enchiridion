@@ -32,7 +32,8 @@
           <span
             v-if="item.suffix"
             class="RambleMentionMenu__suffix"
-          >{{ item.suffix }}</span>
+            >{{ item.suffix }}</span
+          >
         </li>
       </ul>
     </div>
@@ -53,6 +54,11 @@ export type MentionMenuItem = {
   suffix?: string;
 };
 
+defineEmits<{
+  select: [MentionMenuItem];
+  hover: [number];
+}>();
+
 const props = defineProps<{
   results: MentionMenuItem[];
   activeIndex: number;
@@ -60,11 +66,6 @@ const props = defineProps<{
   query: string;
   trigger: RambleTrigger;
   rect: { top: number; left: number };
-}>();
-
-defineEmits<{
-  select: [MentionMenuItem];
-  hover: [number];
 }>();
 
 const subject = computed(() => (props.trigger === '#' ? 'concepts' : 'records'));

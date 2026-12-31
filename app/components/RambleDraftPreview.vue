@@ -11,7 +11,8 @@
       <span
         v-else
         class="RambleDraftPreview__titleHint"
-      >Untitled draft</span>
+        >Untitled draft</span
+      >
     </h2>
 
     <template
@@ -40,7 +41,9 @@
       >
         <h2 class="RambleDraftPreview__sectionTitle">
           {{ capitalize(section.predicateName) }}
-          <template v-if="section.references.length > 3">({{ section.references.length }})</template>
+          <template v-if="section.references.length > 3"
+            >({{ section.references.length }})</template
+          >
         </h2>
         <ul class="RambleDraftPreview__sectionList">
           <li
@@ -51,7 +54,11 @@
               class="RambleDraftPreview__recordLink shadow-xxs"
               :modelValue="ref.id"
               :predicate="ref.predicate"
-              @updatePredicate="(p) => $emit('updateReferencePredicate', { reference: ref, predicate: p })"
+              :viewedType="draft.recordType"
+              @deleteLink="$emit('deleteReference', ref)"
+              @updatePredicate="
+                (p) => $emit('updateReferencePredicate', { reference: ref, predicate: p })
+              "
             />
           </li>
         </ul>
@@ -73,6 +80,11 @@ import { computed } from 'vue';
 // Re-export types so existing consumers keep working.
 export type { DraftRecord, DraftReference } from '@shared/types/ramble';
 
+defineEmits<{
+  deleteReference: [DraftReference];
+  updateReferencePredicate: [{ reference: DraftReference; predicate: Predicate }];
+}>();
+
 const props = defineProps<{
   draft: DraftRecord;
   /** Suppress the in-preview title — used when a parent surface (e.g. the
@@ -90,10 +102,6 @@ const hasVisibleContent = computed(() => {
   if (!props.hideTitle) return true; // standalone view always shows the title block
   return props.draft.urls.length > 0 || props.draft.references.length > 0;
 });
-
-defineEmits<{
-  updateReferencePredicate: [{ reference: DraftReference; predicate: Predicate }];
-}>();
 
 // Group references by predicate the same way the record-detail page does
 // (RecordLinks). One section per predicate, ordered by first appearance.
@@ -140,18 +148,42 @@ const referenceSections = computed<Section[]>(() => {
  * extra ~80ms. Repeats the chain past 12 children by re-using the same
  * delays — a 13th item flashing in alongside a 1st item is still better
  * than every late child landing in unison. */
-.RambleDraftPreview > *:nth-child(1) { animation-delay: 80ms; }
-.RambleDraftPreview > *:nth-child(2) { animation-delay: 160ms; }
-.RambleDraftPreview > *:nth-child(3) { animation-delay: 240ms; }
-.RambleDraftPreview > *:nth-child(4) { animation-delay: 320ms; }
-.RambleDraftPreview > *:nth-child(5) { animation-delay: 400ms; }
-.RambleDraftPreview > *:nth-child(6) { animation-delay: 480ms; }
-.RambleDraftPreview > *:nth-child(7) { animation-delay: 560ms; }
-.RambleDraftPreview > *:nth-child(8) { animation-delay: 640ms; }
-.RambleDraftPreview > *:nth-child(9) { animation-delay: 720ms; }
-.RambleDraftPreview > *:nth-child(10) { animation-delay: 800ms; }
-.RambleDraftPreview > *:nth-child(11) { animation-delay: 880ms; }
-.RambleDraftPreview > *:nth-child(12) { animation-delay: 960ms; }
+.RambleDraftPreview > *:nth-child(1) {
+  animation-delay: 80ms;
+}
+.RambleDraftPreview > *:nth-child(2) {
+  animation-delay: 160ms;
+}
+.RambleDraftPreview > *:nth-child(3) {
+  animation-delay: 240ms;
+}
+.RambleDraftPreview > *:nth-child(4) {
+  animation-delay: 320ms;
+}
+.RambleDraftPreview > *:nth-child(5) {
+  animation-delay: 400ms;
+}
+.RambleDraftPreview > *:nth-child(6) {
+  animation-delay: 480ms;
+}
+.RambleDraftPreview > *:nth-child(7) {
+  animation-delay: 560ms;
+}
+.RambleDraftPreview > *:nth-child(8) {
+  animation-delay: 640ms;
+}
+.RambleDraftPreview > *:nth-child(9) {
+  animation-delay: 720ms;
+}
+.RambleDraftPreview > *:nth-child(10) {
+  animation-delay: 800ms;
+}
+.RambleDraftPreview > *:nth-child(11) {
+  animation-delay: 880ms;
+}
+.RambleDraftPreview > *:nth-child(12) {
+  animation-delay: 960ms;
+}
 
 @keyframes RambleDraftPreview__shell {
   from {

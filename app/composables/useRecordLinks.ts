@@ -87,6 +87,7 @@ export default function useRecordLinks(
             target: {
               title: record.title,
               slug: record.slug,
+              type: record.type,
             },
           };
           virtualLinks.push({ link: virtualLink, direction: 'outgoing' });

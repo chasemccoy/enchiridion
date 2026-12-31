@@ -7,53 +7,46 @@
       :ui="{ content: 'min-w-[240px]' }"
     >
       <span
-        :style="anchorStyle"
         aria-hidden="true"
+        :style="anchorStyle"
       />
     </UDropdownMenu>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { capitalize } from '@shared/lib/formatting';
-import {
-  canonicalPredicates,
-  type PredicateSlug,
-  type PredicateType,
-} from '@shared/types';
+import { existingLinkChoices } from '@app/utils/linkChoices';
+import type { PredicateSlug, RecordType } from '@shared/types';
 import { computed, type CSSProperties } from 'vue';
 
 const openModel = defineModel<boolean>('open', { required: true });
 const valueModel = defineModel<PredicateSlug | null>('value', { default: null });
 
-defineProps<{
+const { draftType, linkedType } = defineProps<{
   anchorStyle: CSSProperties;
+  /** What the draft would be saved as, and the kind of record the pill names: they decide the choices. */
+  draftType: RecordType;
+  linkedType: RecordType;
 }>();
 
-// Group once — canonicalPredicates is module-level constant data.
-const predicateGroups = computed(() => {
-  const groups = new Map<PredicateType, { slug: PredicateSlug; name: string }[]>();
-  for (const p of canonicalPredicates) {
-    const list = groups.get(p.type) ?? [];
-    list.push({ slug: p.slug as PredicateSlug, name: p.name });
-    groups.set(p.type, list);
-  }
-  return Array.from(groups.values());
+// The same short lists as the gear menu on a saved link.
+const items = computed(() => {
+  const current = valueModel.value;
+  if (!current) return [];
+  return existingLinkChoices(
+    { predicate: current, direction: 'outgoing' },
+    draftType,
+    linkedType,
+  ).choices.map((choice) => ({
+    label: choice.label,
+    type: 'checkbox' as const,
+    checked: choice.predicate === current,
+    onUpdateChecked(checked: boolean) {
+      if (checked) {
+        valueModel.value = choice.predicate;
+        openModel.value = false;
+      }
+    },
+  }));
 });
-
-const items = computed(() =>
-  predicateGroups.value.map((group) =>
-    group.map((p) => ({
-      label: capitalize(p.name),
-      type: 'checkbox' as const,
-      checked: valueModel.value === p.slug,
-      onUpdateChecked(checked: boolean) {
-        if (checked) {
-          valueModel.value = p.slug;
-          openModel.value = false;
-        }
-      },
-    })),
-  ),
-);
 </script>

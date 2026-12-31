@@ -2,9 +2,9 @@
 
 /* eslint-disable no-console */
 
+import { DATABASE_PATH } from '../shared/lib/data-dir';
 import { createBackup } from './sqlite-diffable';
 
-const DATABASE_PATH = './enchiridion.db';
 const BACKUP_DIR = './backup';
 
 async function main() {

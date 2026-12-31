@@ -135,14 +135,30 @@
             class="RecordDetail__recordLink shadow-xs"
             linkDirection="incoming"
             :modelValue="child.sourceId"
+            :predicate="child.predicate"
+            :viewedType="modelValue.type"
             :truncate="false"
             :showParent="false"
             @updatePredicate="(predicate) => handleUpdatePredicate({ link: child, predicate })"
             @deleteLink="() => handleDeleteLink({ linkId: child.id })"
+            @deleteRecord="emit('deleteHighlight', child.sourceId)"
           />
         </li>
       </ul>
     </div>
+
+    <AddChildControl
+      v-if="modelValue.id"
+      class="RecordDetail__addChild"
+      :parent-id="modelValue.id"
+    />
+
+    <YouTubePlayer
+      v-if="youTubeVideo"
+      :key="youTubeVideo.id"
+      :video="youTubeVideo"
+      :title="modelValue.title"
+    />
 
     <AttachmentGallery
       v-if="modelValue.media && modelValue.media.length > 0"
@@ -151,98 +167,14 @@
       @fileDelete="({ mediaId }) => emit('fileDelete', { mediaId })"
     />
 
-    <CombinedFields>
-      <UFormField
-        aria-label="Summary"
-        size="xs"
-      >
-        <UTextarea
-          v-model.trim="summary"
-          size="lg"
-          placeholder="A brief summary of this record"
-          variant="outline"
-          :rows="1"
-          autoresize
-        />
-      </UFormField>
-
-      <UFieldGroup>
-        <UBadge
-          color="neutral"
-          variant="outline"
-          size="lg"
-          label="URL"
-          class="RecordDetail__badge"
-        />
-
-        <UInput
-          v-model="url"
-          class="RecordDetail__input"
-          variant="outline"
-          placeholder="example.com"
-        >
-          <template
-            v-if="modelValue.url"
-            #trailing
-          >
-            <UTooltip text="Open source URL">
-              <UButton
-                variant="link"
-                size="sm"
-                icon="i-lucide-external-link"
-                aria-label="Open source URL"
-                target="_blank"
-                :to="modelValue.url"
-              />
-            </UTooltip>
-          </template>
-        </UInput>
-      </UFieldGroup>
-
-      <UFieldGroup v-if="createdAt">
-        <UBadge
-          color="neutral"
-          variant="outline"
-          size="lg"
-          label="Published"
-          class="RecordDetail__badge"
-        />
-
-        <UInput
-          v-model="createdAt"
-          class="RecordDetail__input"
-          variant="outline"
-          placeholder="May 4, 1995"
-          readonly
-        />
-      </UFieldGroup>
-
-      <UFieldGroup>
-        <UBadge
-          color="neutral"
-          variant="outline"
-          size="lg"
-          label="Notes"
-          class="RecordDetail__badge"
-        />
-
-        <UTextarea
-          v-model="notes"
-          class="RecordDetail__input"
-          variant="outline"
-          placeholder="Additional notes"
-          :rows="1"
-          autoresize
-        />
-      </UFieldGroup>
-    </CombinedFields>
+    <RecordMetadataSheet
+      v-model:summary="summary"
+      v-model:url="url"
+      v-model:notes="notes"
+      :published="createdAt"
+    />
 
     <div class="RecordDetail__actions">
-      <RelationshipSelect
-        :sourceRecordId="modelValue.id"
-        @createLink="handleCreateLink"
-      />
-
       <FileUploadButton @fileUpload="(file) => emit('fileUpload', file)" />
 
       <UButton
@@ -267,41 +199,48 @@
       :links="links"
       :relatedRecords="relatedRecords"
       :currentRecordId="modelValue?.id"
+      :currentRecordType="modelValue.type"
+      :currentRecordTitle="modelValue.title"
       @updatePredicate="handleUpdatePredicate"
       @deleteLink="handleDeleteLink"
+      @createLink="handleCreateLink"
     />
 
-    <div
+    <section
       v-if="similarRecords && similarRecords.length > 0"
-      class="RecordDetail__linksSection"
+      class="RecordDetail__similar"
     >
-      <h2 class="RecordDetail__sectionTitle RecordDetail__linksSectionTitle">Similar records</h2>
+      <h2 class="RecordDetail__similarLabel">Similar records</h2>
 
-      <ul class="RecordDetail__list">
+      <ul class="RecordDetail__similarRows">
         <li
           v-for="entry in similarRecords"
           :key="entry.record.id"
         >
           <RecordLink
-            class="RecordDetail__recordLink shadow-xxs"
+            layout="row"
             :modelValue="entry.record.id"
+            connectable
+            @connect="emit('connectSimilar', entry.record)"
           />
         </li>
       </ul>
-    </div>
+    </section>
 
     <BrowserFrame
       v-if="modelValue.url && modelValue.type !== 'concept'"
       :key="modelValue.url"
       :url="modelValue.url"
+      :record-id="modelValue.id"
+      :archive="modelValue.archives?.[0] ?? null"
     />
   </div>
 </template>
 
 <script setup lang="ts">
+import AddChildControl from '@app/components/AddChildControl.vue';
 import AttachmentGallery from '@app/components/AttachmentGallery.vue';
 import BrowserFrame from '@app/components/BrowserFrame.vue';
-import RelationshipSelect from '@app/components/RelationshipSelect.vue';
 import RecordLink from '@app/components/RecordLink.vue';
 import RecordLinks from '@app/components/RecordLinks.vue';
 import type { GetRecordBySlugAPIResponse, LinksForRecordAPIResponse } from '@db/queries/records';
@@ -314,8 +253,10 @@ import type { DbId } from '@shared/types/api';
 import FileUploadButton from '@app/components/FileUploadButton.vue';
 import TitleField from '@app/components/TitleField.vue';
 import EditableContent from '@app/components/EditableContent.vue';
-import CombinedFields from '@app/components/CombinedFields.vue';
+import RecordMetadataSheet from '@app/components/RecordMetadataSheet.vue';
 import LinkWithFavicon from '@app/components/LinkWithFavicon.vue';
+import YouTubePlayer from '@app/components/YouTubePlayer.vue';
+import { parseYouTubeUrl } from '@shared/lib/youtube';
 import type { FindAllRelatedRecordsAPIResponse } from '@db/queries/related-records';
 import type { SimilarRecordsAPIResponse } from '@db/queries/similar-records';
 
@@ -325,9 +266,11 @@ const emit = defineEmits<{
   fileUpload: [File];
   fileDelete: [{ mediaId?: number; url?: string }];
   createLink: [{ link: LinkInsert }];
+  connectSimilar: [SimilarRecordsAPIResponse[number]['record']];
   deleteLink: [{ linkId: DbId }];
   updatePredicate: [{ link: LinkSelect; predicate: Predicate }];
   deleteRecord: [DbId];
+  deleteHighlight: [DbId];
   paste: [ClipboardEvent];
 }>();
 
@@ -341,6 +284,8 @@ const content = nullableStringField(modelValue, 'content');
 const summary = nullableStringField(modelValue, 'summary');
 const url = nullableStringField(modelValue, 'url');
 const notes = nullableStringField(modelValue, 'notes');
+
+const youTubeVideo = computed(() => parseYouTubeUrl(modelValue.value?.url));
 
 const capturedAt = computed(() => {
   if (!modelValue.value) return null;
@@ -449,7 +394,7 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
   position: relative;
   display: grid;
   gap: 1rem;
-  max-width: 800px;
+  max-width: 680px;
   margin: 0 auto;
 }
 
@@ -465,7 +410,7 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 
 .RecordDetail__badges {
   display: flex;
-  gap: 4px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
@@ -485,6 +430,7 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 :deep(.RecordDetail__bylineButton) {
   max-width: 250px;
   margin-inline: -2px;
+  line-height: inherit;
 
   &:hover {
     text-decoration: underline;
@@ -503,7 +449,8 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 }
 
 .RecordDetail__content {
-  margin-inline: -12px;
+  margin-block: -8px -4px;
+  margin-inline: -10px;
 }
 
 .RecordDetail__children:not(.RecordDetail__children--singleChild) {
@@ -520,48 +467,8 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
   gap: 8px;
 }
 
-.RecordDetail__sectionTitle {
-  font-size: 0.85rem;
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  color: var(--ui-text-dimmed);
-  font-weight: 500;
-
-  & :deep(svg) {
-    width: 12px;
-    height: 12px;
-  }
-}
-
 .RecordDetail__badge {
   width: fit-content;
-
-  & :deep(svg) {
-    width: 12px;
-    height: 12px;
-    color: var(--ui-text-muted);
-  }
-}
-
-.RecordDetail__list {
-  column-gap: 2px;
-  columns: 300px auto;
-
-  li + li {
-    margin-top: 2px;
-  }
-}
-
-.RecordDetail__input {
-  & :deep(input) {
-    color: var(--ui-text-muted);
-  }
-
-  & :deep(input:hover),
-  & :deep(input:focus) {
-    color: var(--ui-text);
-  }
 
   & :deep(svg) {
     width: 12px;
@@ -584,23 +491,60 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 }
 
 .RecordDetail__links {
-  margin-top: 16px;
+  gap: 4px;
 }
 
-/* Match the elevated-card look used by RecordLinks for tag/related/format panels. */
-.RecordDetail__linksSection {
-  margin-top: 16px;
-  border-radius: var(--radius-xl);
-  padding: 2px;
-  break-inside: avoid;
-  background-color: var(--ui-bg-elevated);
+.RecordDetail__similar {
+  margin-top: -1rem;
+  padding: 6px 0;
+  border-top: 0.5px solid var(--ui-border);
+  display: grid;
+  grid-template-columns: 116px 1fr;
+  gap: 8px;
+  align-items: start;
 }
 
-.RecordDetail__linksSectionTitle {
-  padding: 4px 12px 6px;
+.RecordDetail__similarLabel {
+  padding-top: 9px;
+  position: sticky;
+  /* Offset the detail scroller's 2rem top padding (less a small gap) so the
+     label sticks near the pane's top edge rather than 2rem down. */
+  top: calc(-2rem + 8px);
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--ui-text-muted);
+}
+
+.RecordDetail__similarRows {
+  display: grid;
+  min-width: 0;
+
+  li {
+    min-width: 0;
+  }
 }
 
 .RecordDetail__recordLink {
   break-inside: avoid;
+}
+
+/* Phones: collapse the two-column grids that assume desktop width. The 116px
+ * sticky label column and the 300px child-card columns both crowd a ~390px
+ * screen, so stack them into a single readable column. */
+@media (max-width: 640px) {
+  .RecordDetail__children:not(.RecordDetail__children--singleChild) {
+    columns: 1;
+  }
+
+  .RecordDetail__similar {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .RecordDetail__similarLabel {
+    position: static;
+    top: auto;
+    padding-top: 0;
+  }
 }
 </style>

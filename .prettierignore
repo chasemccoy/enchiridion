@@ -4,3 +4,13 @@ package-lock.json
 yarn.lock
 **/*.gen.ts
 **/migrations/*
+
+# Generated DB backup snapshot — written by `pnpm db:backup`, not hand-edited,
+# so keep Prettier from reformatting it (e.g. adding trailing newlines).
+backup/
+# Build output
+**/dist/
+# Claude Test runs and specs (generated; specs are saved by its own tooling)
+.claude-test/
+# The iOS app has its own formatting and gates (ios/scripts/test.sh)
+ios/

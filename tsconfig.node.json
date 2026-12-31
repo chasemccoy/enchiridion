@@ -13,7 +13,6 @@
     "verbatimModuleSyntax": true,
     "moduleDetection": "force",
     "noEmit": true,
-    "baseUrl": ".",
     "paths": {
       "@db/*": ["./backend/db/*"],
       "@api/*": ["./backend/api/*"],
@@ -25,9 +24,12 @@
   },
   "include": [
     "vite.config.ts",
+    "vite.preview.config.ts",
+    "vitest.config.ts",
     "backend/**/*.ts",
     "backend/**/*.tsx",
     "shared/**/*.ts",
-    "scripts/**/*.ts"
+    "scripts/**/*.ts",
+    "tests/**/*.ts"
   ]
 }

@@ -1,9 +1,4 @@
-import type {
-  DraftRecord,
-  DraftReference,
-  PredicateSlug,
-  RecordType,
-} from '@shared/types/ramble';
+import type { DraftRecord, DraftReference, PredicateSlug, RecordType } from '@shared/types/ramble';
 
 const TITLE_MAX_LENGTH = 80;
 
@@ -123,7 +118,7 @@ function normalizeText(raw: string): string {
     .replace(/ ?\n ?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .replace(/ ([,.;:!?)\]}])/g, '$1')
-    .replace(/([(\[{]) /g, '$1')
+    .replace(/([([{]) /g, '$1')
     .trim();
 }
 
@@ -170,10 +165,7 @@ function dedupeUrls(urls: DraftRecord['urls']): DraftRecord['urls'] {
   });
 }
 
-function inferRecordType(
-  urls: DraftRecord['urls'],
-  references: DraftReference[],
-): RecordType {
+function inferRecordType(urls: DraftRecord['urls'], references: DraftReference[]): RecordType {
   if (urls.length > 0) return 'artifact';
   if (references.length > 0 && references.every((r) => r.type === 'concept')) return 'concept';
   return 'artifact';

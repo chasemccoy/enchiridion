@@ -25,13 +25,39 @@
     />
     <meta
       name="theme-color"
-      content="oklch(98.5% 0.001 106.423)"
+      content="#fcfcfb"
       media="(prefers-color-scheme: light)"
     />
     <meta
       name="theme-color"
-      content="oklch(14.7% 0.004 49.25)"
+      content="#1a1a19"
       media="(prefers-color-scheme: dark)"
+    />
+    <link
+      rel="manifest"
+      href="/manifest.webmanifest"
+    />
+    <meta
+      name="mobile-web-app-capable"
+      content="yes"
+    />
+    <meta
+      name="apple-mobile-web-app-capable"
+      content="yes"
+    />
+    <!-- "default" keeps the iOS status bar opaque so web content renders below it
+      (no Dynamic Island overlap, no dead top gap). The per-scheme theme-color
+      tags above tint the bar to match light/dark. Switching to
+      "black-translucent" would require safe-area-inset-top padding on every
+      top-of-screen surface and forces white status-bar glyphs (unreadable over
+      the near-white light theme), so we intentionally avoid it. -->
+    <meta
+      name="apple-mobile-web-app-status-bar-style"
+      content="default"
+    />
+    <meta
+      name="apple-mobile-web-app-title"
+      content="Enchiridion"
     />
     <link
       rel="icon"

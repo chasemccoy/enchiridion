@@ -2,10 +2,10 @@
   <div
     ref="editorEl"
     class="RambleEditor"
-    :class="{ 'RambleEditor--empty': isEmpty }"
-    :data-placeholder="placeholder"
     contenteditable="true"
     spellcheck="true"
+    :class="{ 'RambleEditor--empty': isEmpty }"
+    :data-placeholder="placeholder"
     @input="handleInput"
     @keydown="handleKeydown"
     @paste="handlePaste"
@@ -36,17 +36,17 @@ export type TriggerState = {
 
 export type MentionKey = 'up' | 'down' | 'enter' | 'tab' | 'esc';
 
-const props = defineProps<{
-  placeholder: string;
-}>();
-
 const emit = defineEmits<{
   /** Fires after any DOM change so the parent can recompute the draft. */
   change: [];
-  'trigger-update': [TriggerState | null];
-  'mention-key': [MentionKey];
+  triggerUpdate: [TriggerState | null];
+  mentionKey: [MentionKey];
   /** A pill was clicked. The parent decides which menu to open. */
-  'pill-click': [HTMLElement];
+  pillClick: [HTMLElement];
+}>();
+
+const props = defineProps<{
+  placeholder: string;
 }>();
 
 const editorEl = ref<HTMLDivElement | null>(null);
@@ -82,7 +82,7 @@ function handleBlur() {
   // state and the menu closes.
   setTimeout(() => {
     if (document.activeElement !== editorEl.value) {
-      emit('trigger-update', null);
+      emit('triggerUpdate', null);
     }
   }, 120);
 }
@@ -93,7 +93,7 @@ function handleClick(event: MouseEvent) {
   const pill = target.closest('[data-pill]');
   if (!pill || !(pill instanceof HTMLElement) || !editorEl.value?.contains(pill)) return;
   event.preventDefault();
-  emit('pill-click', pill);
+  emit('pillClick', pill);
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -104,7 +104,7 @@ function handleKeydown(event: KeyboardEvent) {
     const mapped = mapMentionKey(event);
     if (mapped) {
       event.preventDefault();
-      emit('mention-key', mapped);
+      emit('mentionKey', mapped);
       return;
     }
   }
@@ -261,7 +261,7 @@ let currentTriggerState: TriggerState | null = null;
 function detectMentionTrigger() {
   const next = computeTriggerState();
   currentTriggerState = next;
-  emit('trigger-update', next);
+  emit('triggerUpdate', next);
 }
 
 function computeTriggerState(): TriggerState | null {
@@ -324,7 +324,7 @@ function commitMention(item: MentionMenuItem) {
   range.setEnd(node, Math.max(caret, start));
   if (range.endOffset > text.length) {
     currentTriggerState = null;
-    emit('trigger-update', null);
+    emit('triggerUpdate', null);
     return;
   }
   range.deleteContents();
@@ -333,7 +333,7 @@ function commitMention(item: MentionMenuItem) {
   insertSpaceAfter(pill);
 
   currentTriggerState = null;
-  emit('trigger-update', null);
+  emit('triggerUpdate', null);
   notifyChange();
   nextTick(() => editorEl.value?.focus());
 }
@@ -341,7 +341,7 @@ function commitMention(item: MentionMenuItem) {
 function dismissTrigger() {
   if (!currentTriggerState) return;
   currentTriggerState = null;
-  emit('trigger-update', null);
+  emit('triggerUpdate', null);
 }
 
 function updatePillPredicate(pill: HTMLElement, predicate: PredicateSlug) {
@@ -354,6 +354,11 @@ function updateLinkPill(pill: HTMLElement, url: string) {
   pill.dataset.url = url;
   pill.title = url;
   renderLinkPillContent(pill, url);
+  notifyChange();
+}
+
+function removePill(pill: HTMLElement) {
+  pill.remove();
   notifyChange();
 }
 
@@ -370,6 +375,7 @@ defineExpose({
   dismissTrigger,
   updatePillPredicate,
   updateLinkPill,
+  removePill,
   getElement,
   focus,
 });

@@ -72,7 +72,7 @@ let commands: Record<string, Record<string, CommandHandler>> | null = null;
 
 async function loadCommands() {
   if (commands) return commands;
-  const [records, search, links, media, sync, db, wayback, inbox] = await Promise.all([
+  const [records, search, links, media, sync, db, wayback, archive] = await Promise.all([
     import('./commands/records'),
     import('./commands/search'),
     import('./commands/links'),
@@ -80,9 +80,9 @@ async function loadCommands() {
     import('./commands/sync'),
     import('./commands/db'),
     import('./commands/wayback'),
-    import('./commands/inbox'),
+    import('./commands/archive'),
   ]);
-  commands = { records, search, links, media, sync, db, wayback, inbox };
+  commands = { records, search, links, media, sync, db, wayback, archive };
   return commands;
 }
 
@@ -113,7 +113,7 @@ Commands:
   records tree <id...>                 Family tree (parent/siblings/children)
   records children <id>                Direct children of a record
   records parent <id>                  Direct parent of a record
-  records similar <id...> [--limit=N]  Records similar by embedding
+  records similar <id...> [--limit=N]  Records similar by embedding and shared concepts
 
   search <query>                       Hybrid (text + semantic, RRF merge)
   search text <query>                  Trigram substring search
@@ -143,10 +143,8 @@ Commands:
   wayback archive <url-or-id>          Submit a URL to web.archive.org/save
   wayback status <url>                 Most recent snapshot for URL
 
-  inbox list [--limit=N]               Unpromoted Readwise documents
-  inbox next                           Next document in the inbox
-  inbox promote <id> [--curated]       Turn document into a record
-  inbox dismiss <id>                   Soft-delete the document
+  archive <record-id-or-url>           Save a local offline copy of a record's page
+                                       --at=2000-03 | --at=<web.archive.org link>: a past version
 
 Records List Filters:
   --type=<types>          artifact|entity|concept (comma-separated)
@@ -170,6 +168,7 @@ Global Options:
 
 Examples:
   ench records list --type=artifact --curated --limit=5 --full
+  ench records list --curated=false             # records needing curation
   ench records get 1 --links
   ench records similar 1 --limit=5
   ench search "knowledge graph"
@@ -177,7 +176,6 @@ Examples:
   ench links predicates
   ench db status
   ench db backup --out=/tmp/ench-backup.sqlite
-  ench inbox list --limit=10
   ench wayback status https://example.com
 `.trim();
 
@@ -225,6 +223,18 @@ async function main(): Promise<void> {
     return runHandler(
       cmds.search!.hybrid!,
       [subcommand, ...args],
+      rawOptions,
+      baseOptions,
+      startTime,
+      debug,
+    );
+  }
+
+  // Special case: `archive <id-or-url>` archives a record (no subcommand verb).
+  if (command === 'archive') {
+    return runHandler(
+      cmds.archive!.create!,
+      subcommand ? [subcommand, ...args] : args,
       rawOptions,
       baseOptions,
       startTime,

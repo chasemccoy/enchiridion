@@ -17,16 +17,21 @@ export { isEmbeddingEnabled } from './client';
 export * from './constants';
 
 /** Subset of a record's columns that contribute to its embedding. */
-type EmbeddableRecord = Pick<RecordSelect, 'id' | 'title' | 'summary' | 'content' | 'notes'>;
+type EmbeddableRecord = Pick<
+  RecordSelect,
+  'id' | 'title' | 'summary' | 'content' | 'notes' | 'url' | 'slug'
+>;
 
 /** Titles of records linked to the source record, grouped by bucket label. */
 export type LinkedTitlesByBucket = Record<string, string[]>;
 
 /**
- * Build the text we embed for a record from its human-meaningful fields, plus
- * the titles of records connected via the predicates in `EMBEDDING_LINK_BUCKETS`.
+ * Build the text we embed for a record from its human-meaningful fields plus its
+ * url/slug, then the titles of records connected via the predicates in
+ * `EMBEDDING_LINK_BUCKETS`.
  *
  * The link section is rendered as one line per non-empty bucket, e.g.
+ *   By: Robin Sloan
  *   Tags: typography, design
  *   Related: Web Without Walls, A Different Internet
  *
@@ -42,7 +47,15 @@ export const buildEmbedText = (
     return titles && titles.length ? [`${label}: ${titles.join(', ')}`] : [];
   });
 
-  const text = [record.title, record.summary, record.content, record.notes, ...linkLines]
+  const text = [
+    record.title,
+    record.summary,
+    record.content,
+    record.notes,
+    record.url,
+    record.slug,
+    ...linkLines,
+  ]
     .filter((part): part is string => Boolean(part && part.trim()))
     .join('\n\n')
     .trim();
@@ -175,6 +188,38 @@ export const embedRecord = async (record: EmbeddableRecord): Promise<void> => {
   }
 };
 
+/** How long a record must go unsaved before its embedding is refreshed (`scheduleEmbedRecord`). */
+export const EMBED_QUIET_MS = 5000;
+
+const embedTimers = new Map<number, ReturnType<typeof setTimeout>>();
+const embedRuns = new Map<number, Promise<void>>();
+
+/**
+ * Refresh a record's embedding once it has stopped changing: the web app saves a record every second or so while
+ * someone types in it, and embedding each save would spend a request per save and let an older answer land after a
+ * newer one. Each call restarts the record's quiet period; when it ends, the record is read back as stored now and
+ * embedded, one run at a time per record. Best-effort, like `embedRecord`.
+ */
+export const scheduleEmbedRecord = (recordId: number, quietMs = EMBED_QUIET_MS): void => {
+  if (!isEmbeddingEnabled()) return;
+  clearTimeout(embedTimers.get(recordId));
+  embedTimers.set(
+    recordId,
+    setTimeout(() => {
+      embedTimers.delete(recordId);
+      const previous = embedRuns.get(recordId) ?? Promise.resolve();
+      const run = previous.then(async () => {
+        const current = await db.query.records.findFirst({ where: { id: recordId } });
+        if (current) await embedRecord(current);
+      });
+      embedRuns.set(recordId, run);
+      void run.finally(() => {
+        if (embedRuns.get(recordId) === run) embedRuns.delete(recordId);
+      });
+    }, quietMs),
+  );
+};
+
 export interface SemanticSearchResult {
   record: RecordSelect;
   /** Cosine distance (0 = identical, 2 = opposite). */
@@ -195,6 +240,8 @@ export interface SimilarByEmbeddingInput {
   limit?: number;
   /** Drop hits whose cosine similarity is below this threshold (0-1). */
   minScore?: number;
+  /** Record ids to omit from the results (e.g. records already linked to the source). */
+  excludeIds?: Iterable<number>;
 }
 
 export interface SimilarByEmbeddingResult {
@@ -202,6 +249,9 @@ export interface SimilarByEmbeddingResult {
   score: number;
   reasons: string[];
 }
+
+/** Why a record is similar, for display: "50% similar by content". */
+export const similarityReason = (score: number) => `${Math.round(score * 100)}% similar by content`;
 
 /**
  * Find records semantically similar to a given record using its stored
@@ -212,22 +262,28 @@ export const findSimilarRecordsByEmbedding = async ({
   recordId,
   limit = 10,
   minScore = 0,
+  excludeIds,
 }: SimilarByEmbeddingInput): Promise<SimilarByEmbeddingResult[]> => {
   const source = db.get(
     sql`SELECT embedding FROM ${sql.identifier(VEC_TABLE)} WHERE record_id = ${BigInt(recordId)}`,
   ) as { embedding: Buffer } | undefined;
   if (!source) return [];
 
-  // Over-fetch by 1 so we can drop the source record itself from the results.
+  // Records to drop from the results: the source record itself plus any
+  // caller-supplied exclusions (e.g. records already linked to the source).
+  const excluded = new Set<number>(excludeIds);
+  excluded.add(recordId);
+
+  // Over-fetch so the dropped records don't shrink the result below `limit`.
   const hits = (
     db.all(
       sql`SELECT record_id AS recordId, distance
           FROM ${sql.identifier(VEC_TABLE)}
-          WHERE embedding MATCH ${source.embedding} AND k = ${BigInt(limit + 1)}
+          WHERE embedding MATCH ${source.embedding} AND k = ${BigInt(limit + excluded.size)}
           ORDER BY distance`,
     ) as { recordId: number; distance: number }[]
   )
-    .filter((hit) => hit.recordId !== recordId)
+    .filter((hit) => !excluded.has(hit.recordId))
     .map((hit) => ({ recordId: hit.recordId, score: 1 - hit.distance }))
     .filter((hit) => hit.score >= minScore)
     .slice(0, limit);
@@ -246,11 +302,28 @@ export const findSimilarRecordsByEmbedding = async ({
       results.push({
         record,
         score: hit.score,
-        reasons: [`${Math.round(hit.score * 100)}% similar by content`],
+        reasons: [similarityReason(hit.score)],
       });
     }
   }
   return results;
+};
+
+/** Cosine similarity of each of `ids` to a record. Ids without an embedding are left out. */
+export const similarityToRecords = (recordId: number, ids: number[]): Map<number, number> => {
+  if (ids.length === 0) return new Map();
+  const table = sql.identifier(VEC_TABLE);
+  const rows = db.all(
+    sql`SELECT record_id AS recordId,
+               1 - vec_distance_cosine(
+                 embedding, (SELECT embedding FROM ${table} WHERE record_id = ${BigInt(recordId)})
+               ) AS score
+        FROM ${table}
+        WHERE record_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
+  ) as { recordId: number; score: number | null }[];
+  return new Map(
+    rows.flatMap(({ recordId, score }) => (score === null ? [] : [[recordId, score]])),
+  );
 };
 
 /** Find records whose embedding is nearest to the query text. */
@@ -317,7 +390,15 @@ export const backfillEmbeddings = async ({
   }
 
   const records = await db.query.records.findMany({
-    columns: { id: true, title: true, summary: true, content: true, notes: true },
+    columns: {
+      id: true,
+      title: true,
+      summary: true,
+      content: true,
+      notes: true,
+      url: true,
+      slug: true,
+    },
   });
 
   const metaRows = db.all(

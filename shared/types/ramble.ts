@@ -2,6 +2,8 @@ import type { PredicateSlug } from './predicates';
 import type { RecordType } from './index';
 import type { DbId } from './api';
 
+export type { PredicateSlug, RecordType };
+
 /**
  * The character that opens a typeahead menu in the ramble editor.
  *  - `@` references any record type (defaults to `related_to`)

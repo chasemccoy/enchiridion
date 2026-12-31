@@ -23,9 +23,8 @@ import { ref, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import type { FetchTweetAPIResponse } from '@api/twitter';
 import { getImagesFromTweet } from '@app/utils';
-import useMedia from '@app/composables/useMedia';
+import useNewRecordExtras from '@app/composables/useNewRecordExtras';
 import { mapTweetToRecord } from '@integrations/twitter/records';
-import useLink from '@app/composables/useLink';
 import type { GetRecordBySlugAPIResponse } from '@db/queries/records';
 
 export type PartialLinkInsert = Omit<LinkInsert, 'sourceId'>;
@@ -57,29 +56,15 @@ const emptyRecord: RecordInsert = {
 const record = ref<RecordInsert>(emptyRecord);
 
 const { upsertRecord } = useRecord();
-const { uploadMedia } = useMedia();
-const { upsertLink } = useLink();
-const { mutate: upsertLinkMutation } = upsertLink();
+const { addExtras } = useNewRecordExtras();
 const { mutate: upsertRecordMutation } = upsertRecord();
-const { mutate: uploadMediaMutation } = uploadMedia();
 
 function handleSubmit(data: NewRecordData) {
   const { record, files = [], links = [] } = data;
 
   upsertRecordMutation(record, {
     onSuccess: (r) => {
-      for (const file of files) {
-        if (!file.file) continue;
-
-        uploadMediaMutation({
-          file: file.file,
-          recordId: r.id,
-        });
-      }
-
-      for (const link of links) {
-        upsertLinkMutation({ sourceId: r.id, ...link });
-      }
+      void addExtras(r.id, files, links);
 
       router.push(`/${record.slug}`);
     },
@@ -172,7 +157,9 @@ onMounted(async () => {
 <style scoped>
 .AddRecordView {
   background-color: var(--ui-bg);
-  padding: 24px;
+  /* The bottom nav is hidden on /add, so this full-page form owns its own
+   * home-indicator clearance below the submit button. */
+  padding: 24px 24px calc(24px + env(safe-area-inset-bottom));
   max-width: 40em;
   margin: -16px;
   display: flex;

@@ -48,14 +48,24 @@
       </span>
     </h1>
 
-    <img
+    <div
       v-if="modelValue.media?.length > 0 && modelValue.media[0]?.type === 'image'"
       class="RecordCard__image"
-      loading="lazy"
-      decoding="async"
-      :src="`${backendBaseUrl}${modelValue.media[0]?.url}`"
-      :alt="modelValue.media[0].altText ?? ''"
-    />
+    >
+      <img
+        loading="lazy"
+        decoding="async"
+        :src="`${backendBaseUrl}${modelValue.media[0]?.url}`"
+        :alt="modelValue.media[0].altText ?? ''"
+      />
+    </div>
+
+    <div
+      v-else-if="youTubeVideo"
+      class="RecordCard__image RecordCard__image--video"
+    >
+      <YouTubeThumbnail :video="youTubeVideo" />
+    </div>
 
     <AttachmentGallery
       v-if="false"
@@ -63,8 +73,34 @@
       readonly
     />
 
+    <div
+      v-if="highlights?.length"
+      class="RecordCard__highlights"
+      :class="{ 'RecordCard__highlights--all': showAllHighlights }"
+    >
+      <blockquote
+        v-for="highlight in showAllHighlights ? highlights : highlights.slice(0, 1)"
+        :key="highlight.id"
+        class="RecordCard__highlight"
+      >
+        <MarkdownRender
+          class="RecordCard__highlightText"
+          :source="highlight.text"
+        />
+      </blockquote>
+
+      <button
+        v-if="highlights.length > 1"
+        type="button"
+        class="RecordCard__moreHighlights"
+        :aria-expanded="showAllHighlights"
+        @click="showAllHighlights = !showAllHighlights"
+      >
+        {{ showAllHighlights ? 'Show less' : `+${highlights.length - 1} more` }}
+      </button>
+    </div>
     <MarkdownRender
-      v-if="preferContent && modelValue.content"
+      v-else-if="preferContent && modelValue.content"
       class="RecordCard__content"
       :source="modelValue.content"
     />
@@ -109,7 +145,7 @@
       </li>
 
       <li
-        v-if="childrenCount > 0"
+        v-if="childrenCount > 0 && !highlights?.length"
         class="RecordCard__childrenCount"
       >
         {{ pluralize(childrenCount, 'highlight', 'highlights') }}
@@ -136,7 +172,8 @@
 <script setup lang="ts">
 import AttachmentGallery from '@app/components/AttachmentGallery.vue';
 import type { ListRecordsAPIResponse } from '@db/queries/records';
-import { capitalize, computed } from 'vue';
+import type { Highlight } from '@app/utils/highlights';
+import { capitalize, computed, ref } from 'vue';
 import { formatDate, pluralize, slugify } from '@shared/lib/formatting';
 import { isPredicateType, type PredicateSlug } from '@shared/types';
 import useApiClient from '@app/composables/useApiClient';
@@ -145,10 +182,12 @@ import ParentRefChip from '@app/components/ParentRefChip.vue';
 import { getIconForRecordType } from '@app/utils';
 import ChatBubble from '@app/components/ChatBubble.vue';
 import MarkdownRender from '@app/components/MarkdownRender.vue';
+import YouTubeThumbnail from '@app/components/YouTubeThumbnail.vue';
+import { parseYouTubeUrl } from '@shared/lib/youtube';
 
 const modelValue = defineModel<ListRecordsAPIResponse[number]>({ required: true });
 
-const { to, expanded, preferContent, showParent } = defineProps<{
+const { to, expanded, preferContent, showParent, highlights } = defineProps<{
   to?: string;
   /** Render summary/content without the 4-line clamp. */
   expanded?: boolean;
@@ -161,7 +200,11 @@ const { to, expanded, preferContent, showParent } = defineProps<{
    * carries that context with it.
    */
   showParent?: boolean;
+  /** Passages highlighted in this record, newest first, shown instead of its summary. */
+  highlights?: Highlight[];
 }>();
+
+const showAllHighlights = ref(false);
 
 const { backendBaseUrl } = useApiClient();
 
@@ -170,6 +213,8 @@ const href = computed(() => {
 
   return `/${modelValue.value.slug}`;
 });
+
+const youTubeVideo = computed(() => parseYouTubeUrl(modelValue.value?.url));
 
 const outgoingLinks = computed(() => modelValue.value?.outgoingLinks ?? null);
 const incomingLinks = computed(() => modelValue.value?.incomingLinks ?? null);
@@ -221,7 +266,9 @@ const tags = computed(() => {
   border-radius: var(--radius-lg);
   padding: 12px;
   gap: 6px;
-  contain: content;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
 
   -webkit-column-break-inside: avoid;
   page-break-inside: avoid;
@@ -244,7 +291,7 @@ const tags = computed(() => {
   flex-wrap: wrap;
   align-items: baseline;
   column-gap: 4px;
-  row-gap: 10px;
+  row-gap: 8px;
   font-size: 1rem;
   line-height: 1.3;
 
@@ -270,8 +317,8 @@ const tags = computed(() => {
 
 :deep(.RecordCard__bylineButton) {
   max-width: 250px;
-  margin-left: 1px;
   padding: 0 4px;
+  line-height: inherit;
 
   &:hover {
     text-decoration: underline;
@@ -304,6 +351,44 @@ const tags = computed(() => {
 
 .RecordCard--expanded .RecordCard__summary {
   white-space: pre-wrap;
+}
+
+.RecordCard__highlights {
+  display: grid;
+  gap: 8px;
+}
+
+.RecordCard__highlight {
+  padding-left: 10px;
+  border-left: 2px solid var(--ui-border);
+  color: var(--ui-text-muted);
+  min-width: 0;
+}
+
+.RecordCard__highlightText {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  line-clamp: 4;
+  overflow: hidden;
+}
+
+/* Every highlight at once: shorter, so one card doesn't take over the column. */
+.RecordCard__highlights--all .RecordCard__highlightText {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.RecordCard__moreHighlights {
+  justify-self: start;
+  margin: -2px 0 0 12px;
+  font-size: 0.8rem;
+  color: var(--ui-primary);
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
 }
 
 .RecordCard__section {
@@ -353,25 +438,55 @@ const tags = computed(() => {
   margin-bottom: -2px;
   color: var(--ui-text-dimmed);
   font-size: 0.8rem;
+
+  & > li {
+    display: inline-flex;
+    align-items: center;
+  }
 }
 
 .RecordCard__tag {
-  display: inline-block;
   color: var(--ui-text-dimmed);
 }
 
 .RecordCard__image {
+  position: relative;
   height: 150px;
   width: 100%;
-  object-fit: cover;
-  object-position: 50% 25%;
   border-radius: var(--radius-md);
+  overflow: hidden;
   margin-bottom: 4px;
   margin-top: 4px;
 }
 
+.RecordCard__image img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: 50% 25%;
+  display: block;
+}
+
+/* Centered, which also crops the black bars off YouTube's 4:3 fallback. */
+.RecordCard__image--video img {
+  object-position: center;
+}
+
+/* Hairline overlay painted on top of the image — an inset box-shadow on the
+   <img> (or its wrapper) is covered by the image content, so draw it on a
+   pseudo-element layered above instead. */
+.RecordCard__image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--ui-border);
+  pointer-events: none;
+}
+
 .RecordCard__childrenCount {
-  background-color: var(--ui-bg-elevated);
+  background-color: var(--ui-bg);
+  box-shadow: var(--shadow-edge);
   padding: 1px 6px;
   border-radius: 9999px;
   font-size: 0.625rem;

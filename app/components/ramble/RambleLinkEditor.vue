@@ -6,42 +6,42 @@
       :ui="{ content: 'min-w-[320px]' }"
     >
       <span
-        :style="anchorStyle"
         aria-hidden="true"
+        :style="anchorStyle"
       />
       <template #content>
-      <form
-        class="RambleLinkEditor__form"
-        @submit.prevent="commit"
-      >
-        <UInput
-          v-model="draftValue"
-          size="sm"
-          autofocus
-          spellcheck="false"
-          @keydown.escape="openModel = false"
-        />
-        <div class="RambleLinkEditor__actions">
-          <UButton
-            size="xs"
-            color="neutral"
-            variant="ghost"
-            @click="openModel = false"
-          >
-            Cancel
-          </UButton>
-          <UButton
-            size="xs"
-            color="primary"
-            type="submit"
-            :disabled="!isValid"
-          >
-            Save
-          </UButton>
-        </div>
-      </form>
-    </template>
-  </UPopover>
+        <form
+          class="RambleLinkEditor__form"
+          @submit.prevent="commit"
+        >
+          <UInput
+            v-model="draftValue"
+            size="sm"
+            spellcheck="false"
+            autofocus
+            @keydown.escape="openModel = false"
+          />
+          <div class="RambleLinkEditor__actions">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="ghost"
+              @click="openModel = false"
+            >
+              Cancel
+            </UButton>
+            <UButton
+              size="xs"
+              color="primary"
+              type="submit"
+              :disabled="!isValid"
+            >
+              Save
+            </UButton>
+          </div>
+        </form>
+      </template>
+    </UPopover>
   </Teleport>
 </template>
 
@@ -51,13 +51,13 @@ import { computed, ref, watch, type CSSProperties } from 'vue';
 
 const openModel = defineModel<boolean>('open', { required: true });
 
+const emit = defineEmits<{
+  save: [string];
+}>();
+
 const props = defineProps<{
   value: string;
   anchorStyle: CSSProperties;
-}>();
-
-const emit = defineEmits<{
-  save: [string];
 }>();
 
 const draftValue = ref(props.value);

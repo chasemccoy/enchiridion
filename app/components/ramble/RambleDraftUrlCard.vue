@@ -8,22 +8,26 @@
     <template v-else-if="metadata">
       <img
         v-if="metadata.image"
-        :src="metadata.image"
         class="RambleDraftUrlCard__image"
         alt=""
+        :src="metadata.image"
       />
       <div class="RambleDraftUrlCard__body">
         <div
           v-if="metadata.siteName"
           class="RambleDraftUrlCard__site"
-        >{{ metadata.siteName }}</div>
+        >
+          {{ metadata.siteName }}
+        </div>
         <div class="RambleDraftUrlCard__title">
           {{ metadata.title || url }}
         </div>
         <p
           v-if="metadata.description"
           class="RambleDraftUrlCard__description"
-        >{{ metadata.description }}</p>
+        >
+          {{ metadata.description }}
+        </p>
       </div>
     </template>
     <template v-else>

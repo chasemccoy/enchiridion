@@ -4,7 +4,13 @@
  * preview to render without round-tripping through the OG endpoint first.
  */
 
-const TWEET_HOSTS = new Set(['twitter.com', 'www.twitter.com', 'x.com', 'www.x.com', 'mobile.twitter.com']);
+const TWEET_HOSTS = new Set([
+  'twitter.com',
+  'www.twitter.com',
+  'x.com',
+  'www.x.com',
+  'mobile.twitter.com',
+]);
 
 /** Extract the numeric tweet id from a status URL, or null. */
 export function extractTweetId(url: string): string | null {

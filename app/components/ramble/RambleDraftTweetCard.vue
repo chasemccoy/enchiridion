@@ -14,12 +14,12 @@
       <header class="RambleDraftTweetCard__header">
         <img
           v-if="tweet.user.profile_image_url_https"
-          :src="tweet.user.profile_image_url_https"
           class="RambleDraftTweetCard__avatar"
+          alt=""
+          :src="tweet.user.profile_image_url_https"
           :class="{
             'RambleDraftTweetCard__avatar--square': tweet.user.profile_image_shape === 'Square',
           }"
-          alt=""
         />
         <div class="RambleDraftTweetCard__identity">
           <div class="RambleDraftTweetCard__name">{{ tweet.user.name }}</div>
@@ -41,9 +41,9 @@
         <img
           v-for="photo in photos"
           :key="photo.url"
-          :src="photo.url"
           class="RambleDraftTweetCard__photo"
           alt=""
+          :src="photo.url"
         />
       </div>
 
@@ -53,7 +53,9 @@
       >
         <div class="RambleDraftTweetCard__quoteHeader">
           <span class="RambleDraftTweetCard__name">{{ tweet.quoted_tweet.user.name }}</span>
-          <span class="RambleDraftTweetCard__handle">@{{ tweet.quoted_tweet.user.screen_name }}</span>
+          <span class="RambleDraftTweetCard__handle"
+            >@{{ tweet.quoted_tweet.user.screen_name }}</span
+          >
         </div>
         <p class="RambleDraftTweetCard__quoteText">{{ tweet.quoted_tweet.text }}</p>
       </div>
@@ -61,7 +63,9 @@
       <footer
         v-if="createdAt"
         class="RambleDraftTweetCard__footer"
-      >{{ createdAt }}</footer>
+      >
+        {{ createdAt }}
+      </footer>
     </template>
   </div>
 </template>

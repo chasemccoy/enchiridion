@@ -4,9 +4,9 @@
       ref="editorRef"
       :placeholder="placeholder"
       @change="handleEditorChange"
-      @trigger-update="handleTriggerUpdate"
-      @mention-key="handleMentionKey"
-      @pill-click="handlePillClick"
+      @triggerUpdate="handleTriggerUpdate"
+      @mentionKey="handleMentionKey"
+      @pillClick="handlePillClick"
     />
 
     <RambleMentionMenu
@@ -24,6 +24,8 @@
     <RamblePredicateMenu
       v-model:open="predicateMenuOpen"
       v-model:value="activePredicate"
+      :draftType="draft.recordType"
+      :linkedType="activeLinkedType"
       :anchor-style="anchor.style.value"
     />
 
@@ -39,6 +41,7 @@
       :draft="draft"
       :hide-title="hidePreviewTitle"
       @updateReferencePredicate="handleReferencePredicateChange"
+      @deleteReference="handleReferenceDelete"
     />
   </div>
 </template>
@@ -57,15 +60,15 @@ import RamblePredicateMenu from '@app/components/ramble/RamblePredicateMenu.vue'
 import useFloatingAnchor from '@app/composables/useFloatingAnchor';
 import useRecords from '@app/composables/useRecords';
 import useSearch from '@app/composables/useSearch';
-import {
-  countDraftSignals,
-  draftFromEditor,
-  emptyDraft,
-} from '@app/lib/ramble/draftFromEditor';
+import { countDraftSignals, draftFromEditor, emptyDraft } from '@app/lib/ramble/draftFromEditor';
 import type { ListRecordsAPIResponse } from '@db/queries/records';
-import type { PredicateSlug } from '@shared/types';
+import type { PredicateSlug, RecordType } from '@shared/types';
 import type { DraftRecord } from '@shared/types/ramble';
 import { computed, nextTick, ref, watch } from 'vue';
+
+const emit = defineEmits<{
+  'update:draft': [DraftRecord];
+}>();
 
 const props = defineProps<{
   placeholder: string;
@@ -74,10 +77,6 @@ const props = defineProps<{
   /** Hide the title row inside the preview (e.g. when a drawer header
    * already shows the title). */
   hidePreviewTitle?: boolean;
-}>();
-
-const emit = defineEmits<{
-  'update:draft': [DraftRecord];
 }>();
 
 const editorRef = ref<InstanceType<typeof RambleEditor> | null>(null);
@@ -107,10 +106,10 @@ watch(
     const after = el.getBoundingClientRect().top;
     const delta = before - after;
     if (Math.abs(delta) < 1) return;
-    el.animate(
-      [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
-      { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    );
+    el.animate([{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }], {
+      duration: 480,
+      easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+    });
   },
   { flush: 'pre' },
 );
@@ -121,8 +120,8 @@ const triggerState = ref<TriggerState | null>(null);
 const mentionActiveIndex = ref(0);
 
 const mentionQuery = computed(() => triggerState.value?.query ?? '');
-const mentionSearchEnabled = computed(
-  () => Boolean(triggerState.value && mentionQuery.value.length > 0),
+const mentionSearchEnabled = computed(() =>
+  Boolean(triggerState.value && mentionQuery.value.length > 0),
 );
 
 const { data: searchData, isFetching: mentionLoading } = useSearch(
@@ -178,8 +177,7 @@ function handleMentionKey(key: MentionKey) {
       break;
     case 'up':
       if (results.length > 0) {
-        mentionActiveIndex.value =
-          (mentionActiveIndex.value - 1 + results.length) % results.length;
+        mentionActiveIndex.value = (mentionActiveIndex.value - 1 + results.length) % results.length;
       }
       break;
     case 'enter':
@@ -205,6 +203,7 @@ const activePill = ref<HTMLElement | null>(null);
 const predicateMenuOpen = ref(false);
 const linkEditorOpen = ref(false);
 const activePredicate = ref<PredicateSlug | null>(null);
+const activeLinkedType = ref<RecordType>('artifact');
 const activeLinkUrl = ref('');
 
 function handlePillClick(pill: HTMLElement) {
@@ -215,6 +214,7 @@ function handlePillClick(pill: HTMLElement) {
     linkEditorOpen.value = true;
   } else {
     activePredicate.value = (pill.dataset.predicate as PredicateSlug | undefined) ?? null;
+    activeLinkedType.value = (pill.dataset.type as RecordType | undefined) ?? 'artifact';
     predicateMenuOpen.value = true;
   }
 }
@@ -239,21 +239,29 @@ function handleLinkSave(url: string) {
   editorRef.value?.updateLinkPill(pill, url);
 }
 
+type ReferenceKey = { slug: string; predicate: PredicateSlug };
+
+function findReferencePill(reference: ReferenceKey) {
+  const pills = editorRef.value?.getElement()?.querySelectorAll<HTMLElement>('[data-pill]') ?? [];
+  return Array.from(pills).find(
+    (el) => el.dataset.slug === reference.slug && el.dataset.predicate === reference.predicate,
+  );
+}
+
 function handleReferencePredicateChange({
   reference,
   predicate,
 }: {
-  reference: { slug: string; predicate: PredicateSlug };
+  reference: ReferenceKey;
   predicate: { slug: string };
 }) {
-  const editorEl = editorRef.value?.getElement();
-  if (!editorEl) return;
-  const pill = Array.from(editorEl.querySelectorAll<HTMLElement>('[data-pill]')).find(
-    (el) =>
-      el.dataset.slug === reference.slug && el.dataset.predicate === reference.predicate,
-  );
-  if (!pill) return;
-  editorRef.value?.updatePillPredicate(pill, predicate.slug as PredicateSlug);
+  const pill = findReferencePill(reference);
+  if (pill) editorRef.value?.updatePillPredicate(pill, predicate.slug as PredicateSlug);
+}
+
+function handleReferenceDelete(reference: ReferenceKey) {
+  const pill = findReferencePill(reference);
+  if (pill) editorRef.value?.removePill(pill);
 }
 
 // ─── Imperative API ───────────────────────────────────────────────────────

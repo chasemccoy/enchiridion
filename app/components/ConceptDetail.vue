@@ -22,45 +22,23 @@
           <div class="ConceptDetail__actions">
             <RelationshipSelect
               :sourceRecordId="modelValue.id"
+              :sourceType="modelValue.type"
+              :sourceTitle="modelValue.title"
               @createLink="handleCreateLink"
             />
           </div>
         </div>
       </div>
 
-      <div
-        v-if="true === null"
-        class="ConceptDetail__metadata"
-      >
-        <UFormField
-          aria-label="Summary"
-          size="xs"
-          class="ConceptDetail__summary"
-        >
-          <UTextarea
-            v-model.trim="summary"
-            size="lg"
-            placeholder="A brief summary of this record"
-            variant="none"
-            :rows="1"
-            autoresize
-          />
-        </UFormField>
-
-        <UFormField
-          aria-label="Notes"
-          size="xs"
-          class="ConceptDetail__notes"
-        >
-          <UTextarea
-            v-model="notes"
-            variant="none"
-            placeholder="Additional notes"
-            :rows="1"
-            autoresize
-          />
-        </UFormField>
-      </div>
+      <UTextarea
+        v-model.trim="summary"
+        class="ConceptDetail__summary"
+        aria-label="Summary"
+        placeholder="A short description"
+        variant="none"
+        :rows="1"
+        autoresize
+      />
     </div>
 
     <EditableContent
@@ -70,9 +48,12 @@
     />
 
     <RecordLinks
+      variant="cards"
       :links="links"
       :relatedRecords="relatedRecords"
       :currentRecordId="modelValue?.id"
+      :currentRecordType="modelValue.type"
+      :conceptTitle="modelValue?.title"
       :truncate="false"
       :isMultiColumn="false"
       includeChildren
@@ -95,6 +76,7 @@ import type { FindAllRelatedRecordsAPIResponse } from '@db/queries/related-recor
 import useRecordLinks from '@app/composables/useRecordLinks';
 import { computed } from 'vue';
 import { nullableStringField } from '@app/utils';
+import { countConceptRecords } from '@app/utils/conceptLinks';
 import { pluralize } from '@shared/lib/formatting';
 
 const modelValue = defineModel<GetRecordBySlugAPIResponse>({ required: true });
@@ -114,7 +96,6 @@ const { links, relatedRecords } = defineProps<{
 
 const content = nullableStringField(modelValue, 'content');
 const summary = nullableStringField(modelValue, 'summary');
-const notes = nullableStringField(modelValue, 'notes');
 
 // Single-word concept titles read better capitalised ("Blogging" vs "blogging");
 // multi-word titles are left as the user typed them so phrases like "communal
@@ -125,18 +106,17 @@ const isSingleWord = computed(() => {
 });
 
 // Use the same composable that RecordLinks renders from, so the header's
-// "X records" count always equals the number of rows shown below, including
-// related_to/reference/etc. links and virtual related-record entries, and
-// excluding containment links (which aren't surfaced here).
+// "X records" count matches the rows shown below (a record that's both about a
+// format and in it counts once), including related_to/reference/etc. links and
+// virtual related-record entries, and excluding containment links (which aren't
+// surfaced here).
 const { linksByPredicateName } = useRecordLinks(
   () => links,
   () => relatedRecords,
   () => modelValue.value?.id,
 );
 
-const linkCount = computed(() =>
-  Object.values(linksByPredicateName.value).reduce((sum, group) => sum + group.length, 0),
-);
+const linkCount = computed(() => countConceptRecords(linksByPredicateName.value));
 
 function handleCreateLink(targetRecordId: DbId, predicate: PredicateSlug) {
   if (!modelValue.value) return;
@@ -170,7 +150,7 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 .ConceptDetail__header {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 0.25rem;
 }
 
 .ConceptDetail__titleBar {
@@ -204,7 +184,6 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 }
 
 :deep(.ConceptDetail__title .TitleField__input) {
-  font-family: var(--font-serif);
   font-weight: 400;
   font-size: 2rem;
   line-height: 1.2;
@@ -216,24 +195,18 @@ function handleDeleteLink({ linkId }: { linkId: DbId }) {
 
 .ConceptDetail__content {
   margin-block: -0.5rem;
-  margin-inline: -12px;
+  margin-inline: -10px;
 }
 
-.ConceptDetail__metadata {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.ConceptDetail__summary {
   width: 100%;
   max-width: 600px;
 }
 
-.ConceptDetail__summary,
-.ConceptDetail__notes {
-  text-align: center;
-}
-
-:deep(.ConceptDetail__summary textarea),
-:deep(.ConceptDetail__notes textarea) {
-  text-align: center;
+:deep(.ConceptDetail__summary textarea) {
+  padding-inline: 0;
+  font-size: 1rem;
+  color: var(--ui-text-muted);
+  resize: none;
 }
 </style>

@@ -7,6 +7,7 @@
     :class="{
       'RecordLink--loading': isLoading,
       'RecordLink--includeChildren': includeChildren,
+      'RecordLink--row': layout === 'row',
     }"
   >
     <div
@@ -69,14 +70,11 @@
     </ul>
 
     <ul
-      v-if="title"
+      v-if="title && (record?.url || tags?.length)"
       class="RecordLink__meta"
     >
-      <li>
-        <LinkWithFavicon
-          v-if="record?.url"
-          :modelValue="record.url"
-        />
+      <li v-if="record?.url">
+        <LinkWithFavicon :modelValue="record.url" />
       </li>
 
       <li
@@ -89,12 +87,31 @@
 
     <div class="RecordLink__actions">
       <PredicateSelect
-        v-if="localPredicateSlug"
-        v-model="localPredicateSlug"
+        v-if="predicate && viewedType"
+        :predicate="predicate"
         :linkDirection="linkDirection"
+        :viewedType="viewedType"
+        :linkedType="record.type"
         @select:predicate="handleSelectPredicate"
         @delete:link="handleDeleteLink"
+        @delete:record="emit('deleteRecord')"
       />
+
+      <!-- An untitled row is itself a link, so the click mustn't reach it. -->
+      <UTooltip
+        v-else-if="connectable"
+        text="Connect"
+      >
+        <UButton
+          color="neutral"
+          variant="link"
+          icon="i-lucide-link"
+          size="sm"
+          class="RecordLink__connect"
+          :aria-label="`Connect ${title ?? 'this record'}`"
+          @click.stop.prevent="emit('connect')"
+        />
+      </UTooltip>
     </div>
   </component>
 </template>
@@ -106,30 +123,50 @@ import MarkdownRender from '@app/components/MarkdownRender.vue';
 import ParentRefChip from '@app/components/ParentRefChip.vue';
 import PredicateSelect from '@app/components/PredicateSelect.vue';
 import useRecord from '@app/composables/useRecord';
-import { isPredicateType, type Predicate, type PredicateSlug } from '@shared/types';
+import type { ListRecordsAPIResponse } from '@db/queries/records';
+import {
+  isPredicateType,
+  type Predicate,
+  type PredicateSlug,
+  type RecordType,
+} from '@shared/types';
 import type { DbId } from '@shared/types/api';
 import slugify from 'slugify';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { RouterLink } from 'vue-router';
+
+/** Card data a parent can pass in to spare this row its own /record/:id fetch. */
+type PreloadedRecord = ListRecordsAPIResponse[number];
 
 const modelValue = defineModel<DbId>({ required: true });
 
 const emit = defineEmits<{
   updatePredicate: [Predicate];
   deleteLink: [];
+  /** Delete the linked record itself (a highlight, from its source's page). */
+  deleteRecord: [];
+  /** Link this record to the one being viewed. */
+  connect: [];
 }>();
 
 const {
   predicate,
+  viewedType,
   linkDirection = 'outgoing',
   truncate = true,
   includeChildren = false,
   showParent = true,
+  layout = 'card',
+  preloaded,
+  connectable = false,
 } = defineProps<{
   predicate?: PredicateSlug;
+  /** The type of the record whose page this row is on. The gear menu needs it, with `predicate`. */
+  viewedType?: RecordType;
   linkDirection?: 'incoming' | 'outgoing';
   truncate?: boolean;
   includeChildren?: boolean;
+  layout?: 'card' | 'row';
   /**
    * Show a parent reference chip on untitled records. Defaults to true. Pass
    * false when the surrounding context already establishes the parent (e.g.
@@ -141,15 +178,41 @@ const {
    * want it, RecordLink is opt-out because most pages do.)
    */
   showParent?: boolean;
+  /**
+   * Pre-loaded record data, batched by the parent (e.g. a concept page loading
+   * every linked record in one query). When provided, this row renders from it
+   * instead of firing its own `/record/:id` fetch. Children still lazy-load,
+   * but only when the preloaded data shows this record actually has containment
+   * links — so most rows fetch nothing at all.
+   */
+  preloaded?: PreloadedRecord;
+  /** Offer a one-click Connect in place of the gear menu (a suggestion that isn't linked yet). */
+  connectable?: boolean;
 }>();
-
-const localPredicateSlug = ref<PredicateSlug | null>(predicate ?? null);
 
 const { getRecord, getRecordLinks } = useRecord();
 
-const { data: record, isLoading } = getRecord(modelValue);
+const { data: fetchedRecord, isLoading: fetchLoading } = getRecord(modelValue, () => !preloaded);
+// Unify to one shape. The fetched (getRecord) result carries a *fuller* target
+// on its outgoing links and no incomingLinks, but RecordLink only reads columns
+// + outgoingLinks{target:{id,title,slug}} + media off `record` (incoming comes
+// from `links` below), so treating it as the preloaded shape is runtime-safe.
+const record = computed<PreloadedRecord | undefined>(
+  () => preloaded ?? (fetchedRecord.value as unknown as PreloadedRecord | undefined),
+);
+const isLoading = computed(() => !preloaded && fetchLoading.value);
 
-const { data: links } = getRecordLinks(modelValue, () => includeChildren);
+// Children need incoming-link *source* content, which the preloaded (list-shape)
+// data omits — but the preloaded incoming *predicates* tell us whether any
+// containment children exist. Fetch the full links only then; records with no
+// children (the common case) fetch nothing.
+const hasContainmentChildren = computed(() =>
+  (preloaded?.incomingLinks ?? []).some((link) => isPredicateType(link.predicate, 'containment')),
+);
+const shouldFetchLinks = computed(
+  () => includeChildren && (!preloaded || hasContainmentChildren.value),
+);
+const { data: links } = getRecordLinks(modelValue, () => shouldFetchLinks.value);
 
 const outgoingLinks = computed(() => record.value?.outgoingLinks ?? null);
 const incomingLinks = computed(() => links.value?.incomingLinks ?? null);
@@ -226,7 +289,9 @@ function handleDeleteLink() {
   border-radius: var(--radius-lg);
   background-color: var(--ui-bg);
   border: 0.5px solid var(--ui-border);
-  contain: content;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 60px;
 }
 
 .RecordLink__header {
@@ -259,6 +324,7 @@ function handleDeleteLink() {
 .RecordLink__title,
 .RecordLink__creator a {
   font-weight: 500;
+  line-height: inherit;
 
   &:hover {
     text-decoration: underline;
@@ -300,8 +366,12 @@ function handleDeleteLink() {
   white-space: normal;
 }
 
-.RecordLink:has(.RecordLink__title) .RecordLink__summary {
-  margin: 4px 0 6px;
+.RecordLink__summary--markdown :deep(:last-child) {
+  margin-bottom: 0;
+}
+
+.RecordLink:has(.RecordLink__title):has(.RecordLink__meta) .RecordLink__summary {
+  margin-bottom: 4px;
 }
 
 .RecordLink__summary--truncated {
@@ -321,8 +391,48 @@ function handleDeleteLink() {
 }
 
 .RecordLink:hover .RecordLink__actions,
+.RecordLink:focus-within .RecordLink__actions,
 .RecordLink__actions:has(button[aria-expanded='true']) {
   opacity: 1;
+}
+
+/* Touch devices have no hover, so the predicate/delete control would be
+ * permanently invisible. Keep it visible there. */
+@media (hover: none) {
+  .RecordLink__actions {
+    opacity: 1;
+  }
+}
+
+:deep(.RecordLink__connect) {
+  color: var(--ui-text-dimmed);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--ui-text-highlighted);
+  }
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+/* An untitled row starts with its text (a highlight) or its parent chip, right where the corner button
+ * sits. A float keeps just the first line clear of it; clamped text is a -webkit-box, which ignores
+ * floats, so that and the chip give up the width instead. */
+.RecordLink:has(.RecordLink__actions button) {
+  & > .RecordLink__summary--markdown:first-child::before {
+    content: '';
+    float: right;
+    width: 24px;
+    height: 1.15rem;
+  }
+
+  & > .RecordLink__summary--truncated:first-child,
+  & > .RecordLink__parent {
+    margin-right: 24px;
+  }
 }
 
 .RecordLink__notes {
@@ -343,5 +453,34 @@ function handleDeleteLink() {
   margin-top: 4px;
   border-top: 1px solid var(--ui-border);
   padding-top: 8px;
+}
+
+.RecordLink--row {
+  padding: 7px 10px;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background-color: transparent;
+  transition: background-color 0.1s ease;
+}
+
+.RecordLink--row:hover {
+  background-color: var(--ui-bg-elevated);
+}
+
+.RecordLink--row:hover > * {
+  --ui-bg-elevated: var(--ui-bg);
+}
+
+.RecordLink--row:not(.RecordLink--includeChildren) .RecordLink__title {
+  font-size: 0.9rem;
+}
+
+.RecordLink--row .RecordLink__summary {
+  font-size: 0.78rem;
+}
+
+.RecordLink--row .RecordLink__summary--truncated {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 </style>

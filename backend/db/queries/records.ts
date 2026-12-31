@@ -16,7 +16,7 @@ import {
   type PredicateSlug,
 } from '@shared/types';
 import { archiveUrlToWayback } from '@integrations/wayback/archive';
-import { embedRecord, removeRecordEmbeddings } from '@integrations/embeddings';
+import { embedRecord, removeRecordEmbeddings, scheduleEmbedRecord } from '@integrations/embeddings';
 
 export const getRecord = (recordId: RecordSelect['id']) => {
   return db.query.records.findFirst({
@@ -33,6 +33,7 @@ export const getRecord = (recordId: RecordSelect['id']) => {
         },
       },
       media: true,
+      archives: true,
     },
   });
 };
@@ -46,6 +47,7 @@ export const getRecordBySlug = (slug: RecordSelect['slug']) => {
     },
     with: {
       media: true,
+      archives: true,
     },
   });
 };
@@ -76,6 +78,7 @@ export const listRecords = async (input: ListRecordsInput = {}) => {
     isCurated,
     hasMedia,
     hasTitle,
+    ids,
   } = filters || {};
 
   const rows = await db.query.records.findMany({
@@ -121,49 +124,37 @@ export const listRecords = async (input: ListRecordsInput = {}) => {
         },
       },
     },
+    // Drizzle rc.5+ rejects `undefined` as a filter value (it used to skip the
+    // field), so every optional filter is spread in only when it is set.
     where: {
-      type,
-      source,
-      title:
-        title === null || hasTitle === false
-          ? {
-              isNull: true,
-            }
-          : title
-            ? {
-                like: `%${title}%`,
-              }
-            : undefined,
-      OR: text
-        ? [
-            {
-              title: { like: `%${text}%` },
-            },
-            {
-              slug: { like: `%${text}%` },
-            },
-            {
-              content: { like: `%${text}%` },
-            },
-            {
-              summary: { like: `%${text}%` },
-            },
-            {
-              notes: { like: `%${text}%` },
-            },
-          ]
-        : undefined,
-      url:
-        domain === null
-          ? {
-              isNull: true,
-            }
-          : domain
-            ? {
-                like: `%${domain}%`,
-              }
-            : undefined,
-      isCurated,
+      ...(type !== undefined ? { type } : {}),
+      ...(source !== undefined ? { source } : {}),
+      // `ids: undefined` = no id filter (normal list); `ids: []` = match nothing
+      // (a caller asked for an empty set, e.g. a record with no links — don't
+      // fall through to returning every record).
+      ...(ids !== undefined ? { id: { in: ids } } : {}),
+      ...(title === null || hasTitle === false
+        ? { title: { isNull: true } }
+        : title
+          ? { title: { like: `%${title}%` } }
+          : {}),
+      ...(text
+        ? {
+            OR: [
+              { title: { like: `%${text}%` } },
+              { slug: { like: `%${text}%` } },
+              { content: { like: `%${text}%` } },
+              { summary: { like: `%${text}%` } },
+              { notes: { like: `%${text}%` } },
+            ],
+          }
+        : {}),
+      ...(domain === null
+        ? { url: { isNull: true } }
+        : domain
+          ? { url: { like: `%${domain}%` } }
+          : {}),
+      ...(isCurated !== undefined ? { isCurated } : {}),
       ...(hasParent === true
         ? {
             outgoingLinks: {
@@ -195,7 +186,7 @@ export const listRecords = async (input: ListRecordsInput = {}) => {
             },
           }
         : {}),
-      media: hasMedia,
+      ...(hasMedia !== undefined ? { media: hasMedia } : {}),
     },
     limit,
     offset,
@@ -214,7 +205,14 @@ export const listRecords = async (input: ListRecordsInput = {}) => {
 
 export type ListRecordsAPIResponse = APIResponse<typeof listRecords>;
 
-export const upsertRecord = async (record: RecordInsert, options: { embed?: boolean } = {}) => {
+/**
+ * `embed`: `true` (the default) embeds now; `'debounced'` waits until the record stops changing (the API's saves,
+ * which arrive every second or so while someone types); `false` skips it.
+ */
+export const upsertRecord = async (
+  record: RecordInsert,
+  options: { embed?: boolean | 'debounced' } = {},
+) => {
   const { embed = true } = options;
   const isNewRecord = !record.id;
 
@@ -238,14 +236,18 @@ export const upsertRecord = async (record: RecordInsert, options: { embed?: bool
     throw new Error(`Record upsert failed. Input data:\n\n${JSON.stringify(record, null, 2)}`);
   }
 
-  // Archive URL to Wayback Machine for new records
-  if (isNewRecord && modifiedRecord.url) {
+  // Archive URL to Wayback Machine for new records. Opt out with
+  // WAYBACK_AUTO_ARCHIVE=0 (tests, offline work) — the explicit
+  // `ench wayback archive` command is unaffected by the flag.
+  if (isNewRecord && modifiedRecord.url && process.env.WAYBACK_AUTO_ARCHIVE !== '0') {
     archiveUrlToWayback(modifiedRecord.url);
   }
 
   // Generate/refresh the record's embedding in the background. Best-effort:
   // embedRecord never throws and no-ops when OPENAI_API_KEY is unset.
-  if (embed) {
+  if (embed === 'debounced') {
+    scheduleEmbedRecord(modifiedRecord.id);
+  } else if (embed) {
     void embedRecord(modifiedRecord);
   }
 
@@ -329,6 +331,7 @@ export const linksForRecord = async (recordId: RecordSelect['id']) => {
             columns: {
               title: true,
               slug: true,
+              type: true,
             },
           },
         },
@@ -339,6 +342,7 @@ export const linksForRecord = async (recordId: RecordSelect['id']) => {
             columns: {
               title: true,
               slug: true,
+              type: true,
               content: true,
             },
           },

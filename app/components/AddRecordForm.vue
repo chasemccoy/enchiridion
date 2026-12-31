@@ -14,20 +14,11 @@
       v-model="modelValue.type"
     />
 
-    <UFormField
-      aria-label="Content"
-      size="xs"
+    <MarkdownEditor
+      v-model="content"
       class="AddRecordForm__content"
-    >
-      <UTextarea
-        v-model.trim="content"
-        size="xl"
-        placeholder="Main content of the record"
-        variant="none"
-        :rows="1"
-        autoresize
-      />
-    </UFormField>
+      placeholder="Main content of the record"
+    />
 
     <AttachmentGallery
       v-if="files && files.length > 0"
@@ -36,8 +27,22 @@
       @fileDelete="handleFileDelete"
     />
 
+    <RecordMetadataSheet
+      v-model:summary="summary"
+      v-model:url="url"
+      v-model:notes="notes"
+      v-model:slug="slug"
+      :published="createdAt"
+      :style="{ '--metadata-sheet-label-width': '94px', '--metadata-sheet-gap': '10px' }"
+      with-slug
+    />
+
     <div class="AddRecordForm__actions">
-      <RelationshipSelect @createLink="handleCreateLink" />
+      <RelationshipSelect
+        :sourceType="recordType"
+        :sourceTitle="modelValue.title"
+        @createLink="handleCreateLink"
+      />
 
       <FileUploadButton @fileUpload="handleFileUpload" />
 
@@ -48,75 +53,6 @@
       />
     </div>
 
-    <CombinedFields>
-      <UFormField
-        aria-label="Summary"
-        size="xs"
-      >
-        <UTextarea
-          v-model.trim="summary"
-          size="lg"
-          placeholder="A brief summary of this record"
-          variant="outline"
-          :rows="1"
-          autoresize
-        />
-      </UFormField>
-
-      <SlugField v-model="slug" />
-
-      <UFieldGroup>
-        <UBadge
-          color="neutral"
-          variant="outline"
-          size="lg"
-          label="URL"
-          class="AddRecordForm__badge"
-        />
-
-        <UInput
-          v-model="url"
-          variant="outline"
-          placeholder="https://example.org"
-        />
-      </UFieldGroup>
-
-      <UFieldGroup v-if="createdAt">
-        <UBadge
-          color="neutral"
-          variant="outline"
-          size="lg"
-          label="Published"
-          class="AddRecordForm__badge"
-        />
-
-        <UInput
-          v-model="createdAt"
-          variant="outline"
-          placeholder="May 4, 1995"
-          readonly
-        />
-      </UFieldGroup>
-
-      <UFieldGroup>
-        <UBadge
-          color="neutral"
-          variant="outline"
-          size="lg"
-          label="Notes"
-          class="AddRecordForm__badge"
-        />
-
-        <UTextarea
-          v-model="notes"
-          variant="outline"
-          placeholder="Additional notes"
-          :rows="1"
-          autoresize
-        />
-      </UFieldGroup>
-    </CombinedFields>
-
     <div v-if="links.length > 0">
       <ul class="AddRecordForm__links">
         <li
@@ -126,6 +62,7 @@
           <RecordLink
             :modelValue="link.targetId"
             :predicate="link.predicate"
+            :viewedType="recordType"
             @updatePredicate="(predicate) => handleUpdatePredicate(link, predicate)"
             @deleteLink="() => handleDeleteLink(link.targetId)"
           />
@@ -151,10 +88,10 @@
 import RecordTypeSelectButton from '@app/components/RecordTypeSelectButton.vue';
 import type { RecordInsert, RecordSelect } from '@db/schema';
 import { ref, useTemplateRef, watch, computed } from 'vue';
-import SlugField from '@app/components/SlugField.vue';
 import { formatDate, slugify } from '@shared/lib/formatting';
 import TitleField from '@app/components/TitleField.vue';
 import FileUploadButton from '@app/components/FileUploadButton.vue';
+import MarkdownEditor from '@app/components/MarkdownEditor.vue';
 import type {
   NewRecordData,
   PartialLinkInsert,
@@ -162,7 +99,7 @@ import type {
 } from '@app/views/AddRecordView.vue';
 import AttachmentGallery from '@app/components/AttachmentGallery.vue';
 import { mediaFileToDataURL, nullableStringField } from '@app/utils';
-import CombinedFields from '@app/components/CombinedFields.vue';
+import RecordMetadataSheet from '@app/components/RecordMetadataSheet.vue';
 import RelationshipSelect from '@app/components/RelationshipSelect.vue';
 import type { DbId } from '@shared/types/api';
 import type { Predicate, PredicateSlug } from '@shared/types';
@@ -170,9 +107,9 @@ import RecordLink from '@app/components/RecordLink.vue';
 
 const modelValue = defineModel<RecordSelect | RecordInsert>({ required: true });
 
-const files = defineModel<PartialMediaInsert[]>('files', { default: [] });
+const files = defineModel<PartialMediaInsert[]>('files', { default: () => [] });
 
-const links = defineModel<PartialLinkInsert[]>('links', { default: [] });
+const links = defineModel<PartialLinkInsert[]>('links', { default: () => [] });
 
 const emit = defineEmits<{
   save: [data: NewRecordData];
@@ -182,6 +119,9 @@ const content = nullableStringField(modelValue, 'content');
 const summary = nullableStringField(modelValue, 'summary');
 const url = nullableStringField(modelValue, 'url');
 const notes = nullableStringField(modelValue, 'notes');
+
+// A new record is an artifact until you say otherwise, which is also the column's default.
+const recordType = computed(() => modelValue.value.type ?? 'artifact');
 
 const formRef = useTemplateRef('formRef');
 
@@ -264,7 +204,6 @@ function handleUpdatePredicate(link: PartialLinkInsert, predicate: Predicate) {
 
 <style scoped>
 .AddRecordForm {
-  --combinedFieldMinBadgeWidth: 64px;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -277,7 +216,7 @@ function handleUpdatePredicate(link: PartialLinkInsert, predicate: Predicate) {
 }
 
 .AddRecordForm__content {
-  margin-inline: -12px;
+  width: 100%;
 }
 
 .AddRecordForm__actions {
