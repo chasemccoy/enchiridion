@@ -21,6 +21,8 @@ const md = new MarkdownIt({
   breaks: true,
   typographer: true,
 }).use(markdownItMark);
+// Link addresses written without http:// (are.na), which linkify leaves alone unless asked.
+md.linkify.set({ fuzzyLink: true });
 
 const html = computed(() => DOMPurify.sanitize(md.render(source ?? '')));
 </script>
