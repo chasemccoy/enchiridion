@@ -54,7 +54,7 @@ Other commands:
 
 Notes:
 
-- Drizzle is on the **v1 RC** line (`1.0.0-rc.4`): migrations live in per-folder `<ts>_<name>/{migration.sql,snapshot.json}` with **no `meta/_journal.json`**, and applied migrations are tracked by name.
+- Drizzle is on the **v1 RC** line (`1.0.0-rc.6`): migrations live in per-folder `<ts>_<name>/{migration.sql,snapshot.json}` with **no `meta/_journal.json`**, and applied migrations are tracked by name.
 - SQLite can't ALTER most things in place, so non-additive changes (drop/rename column, change constraints) generate a table-recreation migration — review those `migration.sql` files carefully.
 
 ### Integrations
