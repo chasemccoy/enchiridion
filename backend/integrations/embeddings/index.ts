@@ -309,15 +309,21 @@ export const findSimilarRecordsByEmbedding = async ({
   return results;
 };
 
-/** Cosine similarity of each of `ids` to a record. Ids without an embedding are left out. */
+/**
+ * Cosine similarity of each of `ids` to a record. Ids without an embedding are left out, so the result is empty when
+ * the record itself has none.
+ */
 export const similarityToRecords = (recordId: number, ids: number[]): Map<number, number> => {
   if (ids.length === 0) return new Map();
   const table = sql.identifier(VEC_TABLE);
+  const source = db.get(
+    sql`SELECT embedding FROM ${table} WHERE record_id = ${BigInt(recordId)}`,
+  ) as { embedding: Buffer } | undefined;
+  if (!source) return new Map();
+
   const rows = db.all(
     sql`SELECT record_id AS recordId,
-               1 - vec_distance_cosine(
-                 embedding, (SELECT embedding FROM ${table} WHERE record_id = ${BigInt(recordId)})
-               ) AS score
+               1 - vec_distance_cosine(embedding, ${source.embedding}) AS score
         FROM ${table}
         WHERE record_id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`,
   ) as { recordId: number; score: number | null }[];

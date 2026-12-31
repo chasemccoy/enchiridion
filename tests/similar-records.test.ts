@@ -72,4 +72,18 @@ describe('findSimilarRecords', () => {
     const results = await findSimilarRecords({ recordId: source.id, minScore: 0.5 });
     expect(results.map((r) => r.record.id)).toEqual([near.id]);
   });
+
+  it('goes by shared concepts alone for a record with no embedding', async () => {
+    const concept = await createRecord({ type: 'concept', title: 'Walking' });
+    const source = await createRecord();
+    const sharing = await createRecord();
+    embed(sharing.id, [0, 0, 1]);
+    await link(source.id, concept.id, 'tagged_with');
+    await link(sharing.id, concept.id, 'tagged_with');
+
+    const results = await findSimilarRecords({ recordId: source.id });
+    expect(results.map((r) => [r.record.id, r.score, r.reasons])).toEqual([
+      [sharing.id, 0, ['Also about Walking']],
+    ]);
+  });
 });

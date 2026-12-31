@@ -18,6 +18,7 @@ import {
   createRecordsFromReadwiseTags,
   type NewRecordInfo,
 } from '@integrations/readwise/records';
+import { embedRecord, isEmbeddingEnabled } from '@integrations/embeddings';
 import { syncReadwiseBooks } from '@integrations/readwise/legacy-sync';
 import { report } from '@integrations/utils/progress';
 import { pluralize } from '@shared/lib/formatting';
@@ -176,11 +177,25 @@ function reportPhaseOutcome(
   });
 }
 
+/**
+ * Embeds the records a run created, so semantic search and similar records can find them. Runs after their links exist,
+ * since the embedded text includes linked titles, and is awaited because the sync script exits as soon as the run ends.
+ */
+async function embedNewRecords(newRecords: NewRecordInfo[]): Promise<void> {
+  if (newRecords.length === 0 || !isEmbeddingEnabled()) return;
+  const created = await db.query.records.findMany({
+    where: { slug: { in: newRecords.map((record) => record.slug) } },
+  });
+  logger.info(`Embedding ${pluralize(created.length, 'new record', 'new records')}`);
+  for (const record of created) await embedRecord(record);
+}
+
 export async function syncReadwiseData(): Promise<void> {
   await runIntegration('readwise', async (integrationRunId) => {
     await syncReadwiseDocuments(integrationRunId);
     await syncReadwiseBooks(integrationRunId);
     const newRecords = await createReadwiseEntities(integrationRunId);
+    await embedNewRecords(newRecords);
 
     // Log all newly created records
     if (newRecords.length > 0) {

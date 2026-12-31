@@ -185,6 +185,13 @@ export const list: CommandHandler = async (_args, options) => {
   });
 };
 
+/** Save a record and embed it before returning: the CLI exits right after, which would cut off a background embed. */
+const saveRecord = async (input: Parameters<typeof upsertRecord>[0]) => {
+  const record = await upsertRecord(input, { embed: false });
+  await embedRecord(record);
+  return record;
+};
+
 /**
  * Create a new record.
  * Usage: ench records create '<json>'  (or echo '<json>' | ench records create)
@@ -193,7 +200,7 @@ export const create: CommandHandler = async (args, options) => {
   parseOptions(BaseOptionsSchema, options);
   const input = await parseJsonInput(RecordInsertSchema, args);
   try {
-    const record = await upsertRecord(input);
+    const record = await saveRecord(input);
     return success(record);
   } catch (e) {
     throw createError('VALIDATION_ERROR', e instanceof Error ? e.message : String(e));
@@ -213,7 +220,7 @@ export const update: CommandHandler = async (args, options) => {
   }
   const input = await parseJsonInput(RecordInsertSchema.partial(), args.slice(1));
   const merged = { ...input, id, slug: input.slug ?? existing.slug };
-  const record = await upsertRecord(merged);
+  const record = await saveRecord(merged);
   return success(record);
 };
 
