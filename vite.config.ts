@@ -140,7 +140,7 @@ export default defineConfig({
         path.resolve(__dirname, dir),
       ),
       // A second layer. A custom `deny` replaces Vite's defaults, so the first six entries repeat
-      // them (Vite 8.3.1): check them again when upgrading Vite.
+      // them (Vite 8.4.6): check them again when upgrading Vite.
       deny: [
         '.env',
         '.env.*',
