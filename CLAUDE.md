@@ -62,6 +62,8 @@ Notes:
 - `pnpm sync:readwise` (or `pnpm sync`) - Sync records from Readwise integration
 - `pnpm embed` - Generate embeddings for records (requires `OPENAI_API_KEY`)
 
+A record's embedding includes the titles it's linked to. Saving a record refreshes its own embedding, and adding, changing or removing a link refreshes both ends (5 seconds after the last change in the API, before returning in `ench`). A Readwise sync ends by refreshing every out-of-date embedding. Renaming or deleting a record doesn't refresh its neighbors: the next sync or `ench sync embeddings` does.
+
 ### CLI (`ench`)
 
 `ench` is the stdio interface to the knowledge base — designed for agents and shell workflows that don't want to spin up the HTTP server.

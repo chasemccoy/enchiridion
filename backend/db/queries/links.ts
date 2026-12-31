@@ -1,11 +1,23 @@
 import { db } from '@db/index';
 import { links, type LinkInsert, type LinkSelect } from '@db/schema';
 import type { APIResponse } from '@shared/types/api';
+import { scheduleEmbedRecord } from '@integrations/embeddings';
 import { getPredicate, type PredicateSlug } from '@shared/types';
 import { eq, sql } from 'drizzle-orm';
 
+/** A record's embedding includes the titles it's linked to, so changing a link refreshes the records at both ends. */
+const refreshLinkedRecords = ({
+  sourceId,
+  targetId,
+}: Pick<LinkSelect, 'sourceId' | 'targetId'>) => {
+  scheduleEmbedRecord(sourceId);
+  scheduleEmbedRecord(targetId);
+};
+
 export const deleteLink = async (linkId: LinkSelect['id']) => {
-  return db.delete(links).where(eq(links.id, linkId)).returning();
+  const deleted = await db.delete(links).where(eq(links.id, linkId)).returning();
+  deleted.forEach(refreshLinkedRecords);
+  return deleted;
 };
 
 export type DeleteLinkAPIResponse = APIResponse<typeof deleteLink>;
@@ -45,6 +57,7 @@ export const upsertLink = async (link: LinkInsert) => {
 
   if (link.id) {
     /* UPDATE --------------------------------------------------- */
+    const previous = await db.query.links.findFirst({ where: { id: link.id } });
     [row] = await db
       .update(links)
       .set({ ...linkData, recordUpdatedAt: sql`(CURRENT_TIMESTAMP)` })
@@ -54,6 +67,7 @@ export const upsertLink = async (link: LinkInsert) => {
     if (!row) {
       throw new Error('Link not found for update');
     }
+    if (previous) refreshLinkedRecords(previous);
   } else {
     /* INSERT … ON CONFLICT ------------------------------------ */
     [row] = await db
@@ -76,6 +90,7 @@ export const upsertLink = async (link: LinkInsert) => {
     throw new Error('Failed to obtain result from upsert operation');
   }
 
+  refreshLinkedRecords(row);
   return row;
 };
 

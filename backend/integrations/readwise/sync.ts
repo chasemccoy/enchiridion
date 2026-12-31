@@ -18,7 +18,7 @@ import {
   createRecordsFromReadwiseTags,
   type NewRecordInfo,
 } from '@integrations/readwise/records';
-import { embedRecord, isEmbeddingEnabled } from '@integrations/embeddings';
+import { backfillEmbeddings, isEmbeddingEnabled } from '@integrations/embeddings';
 import { syncReadwiseBooks } from '@integrations/readwise/legacy-sync';
 import { report } from '@integrations/utils/progress';
 import { pluralize } from '@shared/lib/formatting';
@@ -178,16 +178,18 @@ function reportPhaseOutcome(
 }
 
 /**
- * Embeds the records a run created, so semantic search and similar records can find them. Runs after their links exist,
- * since the embedded text includes linked titles, and is awaited because the sync script exits as soon as the run ends.
+ * Embeds the records a run created and refreshes those it linked them to, so semantic search and similar records are up
+ * to date. It checks every record, so it also catches up on renamed or deleted neighbors. Awaited because the sync script
+ * exits as soon as the run ends; a failure is only logged, and the next run tries again.
  */
-async function embedNewRecords(newRecords: NewRecordInfo[]): Promise<void> {
-  if (newRecords.length === 0 || !isEmbeddingEnabled()) return;
-  const created = await db.query.records.findMany({
-    where: { slug: { in: newRecords.map((record) => record.slug) } },
-  });
-  logger.info(`Embedding ${pluralize(created.length, 'new record', 'new records')}`);
-  for (const record of created) await embedRecord(record);
+async function refreshEmbeddings(): Promise<void> {
+  if (!isEmbeddingEnabled()) return;
+  try {
+    const { embedded } = await backfillEmbeddings();
+    if (embedded > 0) logger.info(`Embedded ${pluralize(embedded, 'record', 'records')}`);
+  } catch (error) {
+    logger.warn(`Couldn't refresh embeddings: ${error instanceof Error ? error.message : error}`);
+  }
 }
 
 export async function syncReadwiseData(): Promise<void> {
@@ -195,7 +197,7 @@ export async function syncReadwiseData(): Promise<void> {
     await syncReadwiseDocuments(integrationRunId);
     await syncReadwiseBooks(integrationRunId);
     const newRecords = await createReadwiseEntities(integrationRunId);
-    await embedNewRecords(newRecords);
+    await refreshEmbeddings();
 
     // Log all newly created records
     if (newRecords.length > 0) {

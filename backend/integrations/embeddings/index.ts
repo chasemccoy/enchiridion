@@ -194,6 +194,20 @@ export const EMBED_QUIET_MS = 5000;
 const embedTimers = new Map<number, ReturnType<typeof setTimeout>>();
 const embedRuns = new Map<number, Promise<void>>();
 
+const runScheduledEmbed = (recordId: number): Promise<void> => {
+  const previous = embedRuns.get(recordId) ?? Promise.resolve();
+  const run = previous
+    .then(async () => {
+      const current = await db.query.records.findFirst({ where: { id: recordId } });
+      if (current) await embedRecord(current);
+    })
+    .finally(() => {
+      if (embedRuns.get(recordId) === run) embedRuns.delete(recordId);
+    });
+  embedRuns.set(recordId, run);
+  return run;
+};
+
 /**
  * Refresh a record's embedding once it has stopped changing: the web app saves a record every second or so while
  * someone types in it, and embedding each save would spend a request per save and let an older answer land after a
@@ -207,17 +221,17 @@ export const scheduleEmbedRecord = (recordId: number, quietMs = EMBED_QUIET_MS):
     recordId,
     setTimeout(() => {
       embedTimers.delete(recordId);
-      const previous = embedRuns.get(recordId) ?? Promise.resolve();
-      const run = previous.then(async () => {
-        const current = await db.query.records.findFirst({ where: { id: recordId } });
-        if (current) await embedRecord(current);
-      });
-      embedRuns.set(recordId, run);
-      void run.finally(() => {
-        if (embedRuns.get(recordId) === run) embedRuns.delete(recordId);
-      });
+      void runScheduledEmbed(recordId);
     }, quietMs),
   );
+};
+
+/** Embeds every record still in its quiet period now, and waits for them: for a process about to exit. */
+export const flushScheduledEmbeds = async (): Promise<void> => {
+  const recordIds = [...embedTimers.keys()];
+  for (const timer of embedTimers.values()) clearTimeout(timer);
+  embedTimers.clear();
+  await Promise.all(recordIds.map(runScheduledEmbed));
 };
 
 export interface SemanticSearchResult {

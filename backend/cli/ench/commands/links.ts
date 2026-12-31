@@ -4,6 +4,7 @@
 
 import { z } from 'zod/v4';
 import { deleteLink, upsertLink } from '@db/queries/links';
+import { flushScheduledEmbeds } from '@integrations/embeddings';
 import { linksForRecord } from '@db/queries/records';
 import { LinkInsertSchema } from '@db/schema';
 import { PREDICATES, PredicateSlugSchema, predicateSlugs, type PredicateSlug } from '@shared/types';
@@ -58,6 +59,7 @@ export const create: CommandHandler = async (args, options) => {
   );
   try {
     const link = await upsertLink(input);
+    await flushScheduledEmbeds();
     return success(link);
   } catch (e) {
     throw createError('VALIDATION_ERROR', e instanceof Error ? e.message : String(e));
@@ -80,6 +82,7 @@ export const del: CommandHandler = async (args, options) => {
       return deleted[0] ?? { id, error: 'NOT_FOUND' as const };
     }),
   );
+  await flushScheduledEmbeds();
   return success(results, { count: results.length });
 };
 export { del as delete };
